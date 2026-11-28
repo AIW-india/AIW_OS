@@ -70,6 +70,15 @@ model Organisation {
   projectActivities  ProjectActivity[]
   milestoneTemplates ProjectMilestoneTemplate[]
 
+  // Phase 4: Design Management relations
+  designPackages     DesignPackage[]
+  designVersions     DesignVersion[]
+  designAttachments  DesignAttachment[]
+  designReviews      DesignReview[]
+  clientApprovals    ClientDesignApproval[]
+  designComments     DesignComment[]
+  designActivities   DesignActivity[]
+
   @@map("organisations")
 }
 
@@ -132,6 +141,17 @@ model User {
   uploadedDocuments     ProjectDocument[]    @relation("DocumentUploadedBy")
   projectActivities     ProjectActivity[]    @relation("ProjectActivityActor")
   assignedMilestones    ProjectMilestone[]   @relation("MilestoneResponsibleUser")
+
+  // Phase 4: Design relations
+  assignedDesignPackages DesignPackage[]       @relation("AssignedDesigner")
+  createdDesignPackages   DesignPackage[]       @relation("DesignPackageCreatedBy")
+  submittedDesignVersions DesignVersion[]       @relation("VersionSubmittedBy")
+  createdDesignVersions   DesignVersion[]       @relation("VersionCreatedBy")
+  uploadedDesignAttachments DesignAttachment[]  @relation("AttachmentUploadedBy")
+  conductedDesignReviews  DesignReview[]        @relation("ReviewConductedBy")
+  recordedClientApprovals ClientDesignApproval[] @relation("ClientApprovalRecordedBy")
+  authoredDesignComments  DesignComment[]       @relation("DesignCommentAuthor")
+  designActivitiesActor   DesignActivity[]      @relation("DesignActivityActor")
 
   @@index([organisationId])
   @@index([departmentId])
@@ -1140,6 +1160,7 @@ model Project {
   tasks               ProjectTask[]
   documents           ProjectDocument[]
   activities          ProjectActivity[]
+  designPackages      DesignPackage[]
 
   @@unique([organisationId, projectNumber])
   @@index([organisationId, status])
@@ -1295,4 +1316,208 @@ model ProjectActivity {
   @@index([organisationId])
   @@index([projectId, createdAt])
   @@map("project_activities")
+}
+
+// ==============================================================================
+// PHASE 4: DESIGN MANAGEMENT & APPROVALS MODELS
+// ==============================================================================
+
+model DesignPackage {
+  id                   String                 @id @default(uuid()) @db.Uuid
+  organisationId       String                 @map("organisation_id") @db.Uuid
+  projectId            String                 @map("project_id") @db.Uuid
+  packageNumber        String                 @map("package_number") // DSG-00001
+  title                String
+  description          String?
+  category             String                 // ARCHITECTURAL, INTERIOR, FLOOR_PLANS, ELECTRICAL, PLUMBING, CEILING, ELEVATIONS, SECTIONS, FURNITURE, MATERIAL_FINISH, VISUALISATIONS_3D, CONSTRUCTION_DRAWINGS
+  priority             String                 @default("MEDIUM") // LOW, MEDIUM, HIGH, URGENT
+  status               String                 @default("DRAFT") // DRAFT, IN_PROGRESS, AWAITING_INTERNAL_REVIEW, REVISION_REQUESTED, INTERNALLY_APPROVED, AWAITING_CLIENT_APPROVAL, CLIENT_APPROVED, CLIENT_REJECTED, CANCELLED
+  
+  assignedDesignerId   String?                @map("assigned_designer_id") @db.Uuid
+  createdByUserId      String?                @map("created_by_user_id") @db.Uuid
+  
+  startDate            DateTime?              @map("start_date") @db.Timestamptz(6)
+  dueDate              DateTime?              @map("due_date") @db.Timestamptz(6)
+  
+  isExecutionReady     Boolean                @default(false) @map("is_execution_ready")
+  
+  createdAt            DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  // Relations
+  organisation         Organisation           @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  project              Project                @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  assignedDesigner     User?                  @relation("AssignedDesigner", fields: [assignedDesignerId], references: [id], onDelete: SetNull)
+  createdBy            User?                  @relation("DesignPackageCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  
+  versions             DesignVersion[]
+  comments             DesignComment[]
+  activities           DesignActivity[]
+
+  @@unique([organisationId, packageNumber])
+  @@index([organisationId, status])
+  @@index([projectId, status])
+  @@index([assignedDesignerId])
+  @@map("design_packages")
+}
+
+model DesignVersion {
+  id                    String                 @id @default(uuid()) @db.Uuid
+  organisationId        String                 @map("organisation_id") @db.Uuid
+  designPackageId       String                 @map("design_package_id") @db.Uuid
+  versionNumber         Int                    @map("version_number") // 1, 2, 3...
+  title                 String                 // e.g. "V1 Initial Submission", "V2 Client Comments Incorporated"
+  changelog             String?                @map("changelog") // Detailed summary of changes in this revision
+  
+  // Internal Review Workflow
+  internalReviewStatus  String                 @default("DRAFT") @map("internal_review_status") // DRAFT, SUBMITTED, UNDER_REVIEW, REVISION_REQUESTED, APPROVED, REJECTED
+  submittedAt           DateTime?              @map("submitted_at") @db.Timestamptz(6)
+  submittedByUserId     String?                @map("submitted_by_user_id") @db.Uuid
+  
+  // Client Approval Workflow (Completely independent from internal)
+  clientApprovalStatus  String                 @default("NOT_SUBMITTED") @map("client_approval_status") // NOT_SUBMITTED, PENDING, APPROVED, REVISION_REQUESTED, REJECTED
+  
+  isCurrent             Boolean                @default(false) @map("is_current")
+  
+  createdByUserId       String?                @map("created_by_user_id") @db.Uuid
+  createdAt             DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  // Relations
+  organisation          Organisation           @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  designPackage         DesignPackage          @relation(fields: [designPackageId], references: [id], onDelete: Cascade)
+  submittedBy           User?                  @relation("VersionSubmittedBy", fields: [submittedByUserId], references: [id], onDelete: SetNull)
+  createdBy             User?                  @relation("VersionCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  
+  attachments           DesignAttachment[]
+  reviews               DesignReview[]
+  clientApprovals       ClientDesignApproval[]
+  comments              DesignComment[]
+
+  @@unique([designPackageId, versionNumber])
+  @@index([organisationId, internalReviewStatus])
+  @@index([designPackageId, isCurrent])
+  @@map("design_versions")
+}
+
+model DesignAttachment {
+  id              String         @id @default(uuid()) @db.Uuid
+  organisationId  String         @map("organisation_id") @db.Uuid
+  designVersionId String         @map("design_version_id") @db.Uuid
+  
+  fileName        String         @map("file_name")
+  fileSize        Int            @map("file_size") // In bytes
+  mimeType        String         @map("mime_type")
+  fileUrl         String         @map("file_url")
+  category        String         @default("DRAWING") // DRAWING, RENDER_3D, SPECIFICATION, CLIENT_SIGN_OFF, PRESENTATION, OTHER
+  description     String?
+  
+  uploadedByUserId String?       @map("uploaded_by_user_id") @db.Uuid
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  // Relations
+  organisation    Organisation   @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  designVersion   DesignVersion  @relation(fields: [designVersionId], references: [id], onDelete: Cascade)
+  uploadedBy      User?          @relation("AttachmentUploadedBy", fields: [uploadedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([organisationId])
+  @@index([designVersionId])
+  @@map("design_attachments")
+}
+
+model DesignReview {
+  id              String         @id @default(uuid()) @db.Uuid
+  organisationId  String         @map("organisation_id") @db.Uuid
+  designVersionId String         @map("design_version_id") @db.Uuid
+  reviewerUserId  String?        @map("reviewer_user_id") @db.Uuid
+  
+  roleAtReview    String         @map("role_at_review") // PROJECT_MANAGER, OWNER, SUPER_ADMIN
+  decision        String         // APPROVED, REVISION_REQUESTED, REJECTED
+  comments        String?
+  revisionReason  String?        @map("revision_reason")
+  
+  decidedAt       DateTime       @default(now()) @map("decided_at") @db.Timestamptz(6)
+
+  // Relations
+  organisation    Organisation   @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  designVersion   DesignVersion  @relation(fields: [designVersionId], references: [id], onDelete: Cascade)
+  reviewer        User?          @relation("ReviewConductedBy", fields: [reviewerUserId], references: [id], onDelete: SetNull)
+
+  @@index([organisationId])
+  @@index([designVersionId, decidedAt])
+  @@map("design_reviews")
+}
+
+model ClientDesignApproval {
+  id                 String         @id @default(uuid()) @db.Uuid
+  organisationId     String         @map("organisation_id") @db.Uuid
+  designVersionId    String         @map("design_version_id") @db.Uuid
+  
+  status             String         // PENDING, APPROVED, REVISION_REQUESTED, REJECTED
+  clientContactName  String         @map("client_contact_name")
+  clientContactEmail String?        @map("client_contact_email")
+  clientContactPhone String?        @map("client_contact_phone")
+  approvalDate       DateTime       @map("approval_date") @db.Timestamptz(6)
+  
+  comments           String?
+  revisionReason     String?        @map("revision_reason")
+  evidenceUrl        String?        @map("evidence_url") // Link to signed document or email export
+  
+  recordedByUserId   String?        @map("recorded_by_user_id") @db.Uuid
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  // Relations
+  organisation       Organisation   @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  designVersion      DesignVersion  @relation(fields: [designVersionId], references: [id], onDelete: Cascade)
+  recordedBy         User?          @relation("ClientApprovalRecordedBy", fields: [recordedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([organisationId])
+  @@index([designVersionId, approvalDate])
+  @@map("client_design_approvals")
+}
+
+model DesignComment {
+  id              String         @id @default(uuid()) @db.Uuid
+  organisationId  String         @map("organisation_id") @db.Uuid
+  designPackageId String         @map("design_package_id") @db.Uuid
+  designVersionId String?        @map("design_version_id") @db.Uuid
+  
+  authorUserId    String?        @map("author_user_id") @db.Uuid
+  commentType     String         @default("INTERNAL") // INTERNAL, REVIEW_FEEDBACK, CLIENT_FEEDBACK, REVISION_NOTE
+  content         String
+  
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  // Relations
+  organisation    Organisation   @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  designPackage   DesignPackage  @relation(fields: [designPackageId], references: [id], onDelete: Cascade)
+  designVersion   DesignVersion? @relation(fields: [designVersionId], references: [id], onDelete: Cascade)
+  author          User?          @relation("DesignCommentAuthor", fields: [authorUserId], references: [id], onDelete: SetNull)
+
+  @@index([organisationId])
+  @@index([designPackageId, createdAt])
+  @@index([designVersionId])
+  @@map("design_comments")
+}
+
+model DesignActivity {
+  id              String         @id @default(uuid()) @db.Uuid
+  organisationId  String         @map("organisation_id") @db.Uuid
+  designPackageId String         @map("design_package_id") @db.Uuid
+  actorUserId     String?        @map("actor_user_id") @db.Uuid
+  
+  action          String         // package.created, version.created, version.submitted, review.approved, etc.
+  description     String
+  metadata        Json?
+  
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  // Relations
+  organisation    Organisation   @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  designPackage   DesignPackage  @relation(fields: [designPackageId], references: [id], onDelete: Cascade)
+  actor           User?          @relation("DesignActivityActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([organisationId])
+  @@index([designPackageId, createdAt])
+  @@map("design_activities")
 }

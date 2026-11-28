@@ -50,12 +50,21 @@ export const BASELINE_PERMISSIONS: PermissionDef[] = [
   { code: 'projects.budget.view', module: 'projects', action: 'view_budget', description: 'View commercial baseline and project budget', superAdminDefault: true },
   { code: 'projects.costs.view', module: 'projects', action: 'view_costs', description: 'View project financial costs and budget utilisation', superAdminDefault: true },
 
-  // Designs
-  { code: 'designs.view', module: 'designs', action: 'view', description: 'View drawings, renders, and revisions', superAdminDefault: true },
-  { code: 'designs.create', module: 'designs', action: 'create', description: 'Create and upload designs and revisions', superAdminDefault: true },
-  { code: 'designs.update', module: 'designs', action: 'update', description: 'Update designs and drawings', superAdminDefault: true },
-  { code: 'designs.approve_internal', module: 'designs', action: 'approve_internal', description: 'Internal design review and sign-off', superAdminDefault: true },
-  { code: 'designs.approve_client', module: 'designs', action: 'approve_client', description: 'Client approval status recording', superAdminDefault: true },
+  // Designs & Approvals (Phase 4)
+  { code: 'designs.view', module: 'designs', action: 'view', description: 'View design packages, drawings, renders, and revisions', superAdminDefault: true },
+  { code: 'designs.create', module: 'designs', action: 'create', description: 'Create design packages and draft versions', superAdminDefault: true },
+  { code: 'designs.update', module: 'designs', action: 'update', description: 'Update design package details and descriptions', superAdminDefault: true },
+  { code: 'designs.delete', module: 'designs', action: 'delete', description: 'Delete or archive design packages', superAdminDefault: true },
+  { code: 'designs.assign', module: 'designs', action: 'assign', description: 'Assign designers to design packages', superAdminDefault: true },
+  { code: 'designs.submit', module: 'designs', action: 'submit', description: 'Submit design versions for internal review', superAdminDefault: true },
+  { code: 'designs.review', module: 'designs', action: 'review', description: 'Review designs and provide internal feedback', superAdminDefault: true },
+  { code: 'designs.approve_internal', module: 'designs', action: 'approve_internal', description: 'Perform final internal owner/super-admin approval', superAdminDefault: true },
+  { code: 'designs.manage_versions', module: 'designs', action: 'manage_versions', description: 'Create and manage design version revisions', superAdminDefault: true },
+  { code: 'designs.upload', module: 'designs', action: 'upload', description: 'Upload drawings, renders, and design specifications', superAdminDefault: true },
+  { code: 'designs.client_approval.view', module: 'designs', action: 'view_client_approval', description: 'View client approval records and history', superAdminDefault: true },
+  { code: 'designs.client_approval.record', module: 'designs', action: 'record_client_approval', description: 'Record client sign-off, approval, or revision decisions', superAdminDefault: true },
+  { code: 'designs.comments.create', module: 'designs', action: 'create_comments', description: 'Post design and version review comments', superAdminDefault: true },
+  { code: 'designs.approve_client', module: 'designs', action: 'approve_client', description: 'Client approval status recording (legacy alias)', superAdminDefault: true },
 
   // Site Operations & DPR
   { code: 'site.dpr.create', module: 'site', action: 'create_dpr', description: 'Create and submit daily progress reports', superAdminDefault: true },
@@ -160,6 +169,7 @@ export const PREDEFINED_ROLE_TEMPLATES: PredefinedRoleTemplate[] = [
       'projects.view', 'projects.view_all', 'projects.create', 'projects.update', 'projects.assign', 'projects.membership.manage',
       'projects.milestones.manage', 'projects.tasks.create', 'projects.tasks.assign', 'projects.tasks.update',
       'projects.documents.view', 'projects.documents.upload', 'projects.documents.delete', 'projects.budget.view', 'projects.costs.view',
+      'designs.view', 'designs.create', 'designs.update', 'designs.delete', 'designs.assign', 'designs.submit', 'designs.review', 'designs.manage_versions', 'designs.upload', 'designs.client_approval.view', 'designs.client_approval.record', 'designs.comments.create',
       'workforce.view', 'workforce.create', 'workforce.update',
       'attendance.view_team', 'attendance.manage',
       'crm.leads.view', 'crm.leads.create', 'crm.leads.update', 'crm.leads.assign', 'crm.leads.convert',
@@ -180,7 +190,7 @@ export const PREDEFINED_ROLE_TEMPLATES: PredefinedRoleTemplate[] = [
       'projects.view', 'projects.update', 'projects.assign', 'projects.membership.manage',
       'projects.milestones.manage', 'projects.tasks.create', 'projects.tasks.assign', 'projects.tasks.update',
       'projects.documents.view', 'projects.documents.upload', 'projects.budget.view', 'projects.costs.view',
-      'designs.view', 'designs.approve_internal',
+      'designs.view', 'designs.create', 'designs.update', 'designs.delete', 'designs.assign', 'designs.review', 'designs.approve_internal', 'designs.manage_versions', 'designs.upload', 'designs.client_approval.view', 'designs.client_approval.record', 'designs.comments.create',
       'site.dpr.review', 'site.photos.upload', 'site.inspections.manage',
       'procurement.requests.create', 'procurement.requests.view',
       'estimation.rates.view', 'estimation.estimates.view', 'estimation.estimates.create', 'estimation.estimates.update',
@@ -195,7 +205,7 @@ export const PREDEFINED_ROLE_TEMPLATES: PredefinedRoleTemplate[] = [
     description: 'Field engineer responsible for site execution, daily progress reports (DPR), site attendance, photos, quality inspections, and material requests. No financial or company-wide administrative access.',
     defaultPermissions: [
       'projects.view', 'projects.tasks.update', 'projects.documents.view', 'projects.documents.upload',
-      'designs.view',
+      'designs.view', 'designs.comments.create',
       'site.dpr.create', 'site.photos.upload', 'site.materials.request', 'site.inspections.manage',
       'estimation.rates.view', 'estimation.estimates.view',
       'attendance.view_team', 'attendance.check_in', 'attendance.check_out', 'attendance.view_own',
@@ -208,7 +218,7 @@ export const PREDEFINED_ROLE_TEMPLATES: PredefinedRoleTemplate[] = [
     description: 'Designs blueprints, 3D renders, and revisions. Submits designs for internal and client reviews. Cannot act as final independent commercial/financial approver.',
     defaultPermissions: [
       'projects.view', 'projects.documents.view', 'projects.documents.upload',
-      'designs.view', 'designs.create', 'designs.update', 'designs.approve_client',
+      'designs.view', 'designs.create', 'designs.update', 'designs.submit', 'designs.manage_versions', 'designs.upload', 'designs.client_approval.view', 'designs.comments.create', 'designs.approve_client',
       'estimation.estimates.view', 'estimation.rates.view',
       'attendance.check_in', 'attendance.check_out', 'attendance.view_own',
     ],
