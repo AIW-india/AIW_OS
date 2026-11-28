@@ -34,6 +34,7 @@ import milestoneRoutes from './modules/projects/milestones.routes.js';
 import taskRoutes from './modules/projects/tasks.routes.js';
 import documentRoutes from './modules/projects/documents.routes.js';
 import milestoneTemplateRoutes from './modules/projects/milestone-templates.routes.js';
+import designRoutes from './modules/designs/designs.routes.js';
 
 export function createApp(): Express {
   const app = express();
@@ -104,6 +105,9 @@ export function createApp(): Express {
   projectModuleRouter.use('/milestone-templates', milestoneTemplateRoutes);
   projectModuleRouter.use('/', projectRoutes);
   v1Router.use('/projects', projectModuleRouter);
+
+  // Phase 4: Design Management routes (/api/v1/designs/*)
+  v1Router.use('/designs', designRoutes);
 
   app.use(`/api/${env.API_VERSION}`, v1Router);
 

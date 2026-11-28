@@ -45,6 +45,10 @@ export class ApiClient {
       ...((options.headers as Record<string, string>) || {}),
     };
 
+    if (headers['Content-Type'] === undefined) {
+      delete headers['Content-Type'];
+    }
+
     if (this.getAuthToken) {
       const token = await this.getAuthToken();
       if (token) {
@@ -90,10 +94,21 @@ export class ApiClient {
     body?: unknown,
     options?: RequestInit,
   ): Promise<ApiResponse<T>> {
+    const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
+    const requestHeaders: Record<string, string> = {};
+    if (isFormData) {
+      // Let browser set multipart boundary
+      requestHeaders['Content-Type'] = undefined as unknown as string;
+    }
+
     return this.request<T>(endpoint, {
       ...options,
       method: 'POST',
-      body: body ? JSON.stringify(body) : undefined,
+      body: isFormData ? (body as any) : body ? JSON.stringify(body) : undefined,
+      headers: {
+        ...requestHeaders,
+        ...((options?.headers as Record<string, string>) || {}),
+      },
     });
   }
 

@@ -33,6 +33,11 @@ import { ProjectsListPage } from '@/modules/projects/ProjectsListPage';
 import { CreateProjectPage } from '@/modules/projects/CreateProjectPage';
 import { ProjectDetailsPage } from '@/modules/projects/ProjectDetailsPage';
 import { MilestoneTemplatesPage } from '@/modules/projects/MilestoneTemplatesPage';
+import { DesignsDashboardPage } from '@/modules/designs/DesignsDashboardPage';
+import { DesignsListPage } from '@/modules/designs/DesignsListPage';
+import { CreateDesignPackagePage } from '@/modules/designs/CreateDesignPackagePage';
+import { DesignDetailsPage } from '@/modules/designs/DesignDetailsPage';
+import { ReviewQueuePage } from '@/modules/designs/ReviewQueuePage';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { LoadingSpinner } from '@/components/feedback/LoadingSpinner';
 import { AccessDeniedPage } from '@/components/feedback/AccessDeniedPage';
@@ -357,6 +362,48 @@ export function AppRouter() {
             element={
               <ProtectedRoute permission="projects.view" moduleName="Project Workspace">
                 <ProjectDetailsPage />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* Phase 4: Design Management Routes */}
+          <Route
+            path="/designs"
+            element={
+              <ProtectedRoute permission="designs.view" moduleName="Design Management">
+                <DesignsDashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/designs/list"
+            element={
+              <ProtectedRoute permission="designs.view" moduleName="Design Packages">
+                <DesignsListPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/designs/create"
+            element={
+              <ProtectedRoute permission="designs.create" moduleName="Create Design Package">
+                <CreateDesignPackagePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/designs/review-queue"
+            element={
+              <ProtectedRoute permission="designs.view" moduleName="Internal Review Queue">
+                <ReviewQueuePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/designs/:id"
+            element={
+              <ProtectedRoute permission="designs.view" moduleName="Design Package Details">
+                <DesignDetailsPage />
               </ProtectedRoute>
             }
           />

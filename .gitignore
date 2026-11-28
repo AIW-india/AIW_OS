@@ -46,3 +46,7 @@ Thumbs.db
 
 # Prisma generated client if in root
 prisma/generated/
+
+# Uploaded binary files and media
+uploads/
+**/uploads/
