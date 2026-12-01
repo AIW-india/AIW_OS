@@ -38,6 +38,27 @@ import { DesignsListPage } from '@/modules/designs/DesignsListPage';
 import { CreateDesignPackagePage } from '@/modules/designs/CreateDesignPackagePage';
 import { DesignDetailsPage } from '@/modules/designs/DesignDetailsPage';
 import { ReviewQueuePage } from '@/modules/designs/ReviewQueuePage';
+import { ProcurementDashboardPage } from '@/modules/procurement/ProcurementDashboardPage';
+import { VendorsListPage } from '@/modules/procurement/VendorsListPage';
+import { CreateVendorPage } from '@/modules/procurement/CreateVendorPage';
+import { VendorDetailsPage } from '@/modules/procurement/VendorDetailsPage';
+import { RequisitionsListPage } from '@/modules/procurement/RequisitionsListPage';
+import { CreateRequisitionPage } from '@/modules/procurement/CreateRequisitionPage';
+import { RequisitionDetailsPage } from '@/modules/procurement/RequisitionDetailsPage';
+import { PurchaseOrdersListPage } from '@/modules/procurement/PurchaseOrdersListPage';
+import { PurchaseOrderDetailsPage } from '@/modules/procurement/PurchaseOrderDetailsPage';
+import { CreatePurchaseOrderPage } from '@/modules/procurement/CreatePurchaseOrderPage';
+import { RfqsListPage } from '@/modules/procurement/RfqsListPage';
+import { CreateRfqPage } from '@/modules/procurement/CreateRfqPage';
+import { RfqDetailsPage } from '@/modules/procurement/RfqDetailsPage';
+import { GrnsListPage } from '@/modules/procurement/GrnsListPage';
+import { CreateGrnPage } from '@/modules/procurement/CreateGrnPage';
+import { GrnDetailsPage } from '@/modules/procurement/GrnDetailsPage';
+import { InvoicesListPage } from '@/modules/procurement/InvoicesListPage';
+import { CreateInvoicePage } from '@/modules/procurement/CreateInvoicePage';
+import { InvoiceDetailsPage } from '@/modules/procurement/InvoiceDetailsPage';
+import { PaymentsListPage } from '@/modules/procurement/PaymentsListPage';
+import { CreatePaymentPage } from '@/modules/procurement/CreatePaymentPage';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { LoadingSpinner } from '@/components/feedback/LoadingSpinner';
 import { AccessDeniedPage } from '@/components/feedback/AccessDeniedPage';
@@ -404,6 +425,179 @@ export function AppRouter() {
             element={
               <ProtectedRoute permission="designs.view" moduleName="Design Package Details">
                 <DesignDetailsPage />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* Phase 5: Procurement & Vendor Management */}
+          <Route
+            path="/procurement"
+            element={
+              <ProtectedRoute
+                anyPermissions={['procurement.requests.view', 'vendors.view', 'purchase_orders.view']}
+                moduleName="Procurement Overview"
+              >
+                <ProcurementDashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/procurement/vendors"
+            element={
+              <ProtectedRoute permission="vendors.view" moduleName="Vendor Directory">
+                <VendorsListPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/procurement/vendors/new"
+            element={
+              <ProtectedRoute permission="vendors.create" moduleName="Onboard Vendor">
+                <CreateVendorPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/procurement/vendors/:id"
+            element={
+              <ProtectedRoute permission="vendors.view" moduleName="Vendor Details">
+                <VendorDetailsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/procurement/requisitions"
+            element={
+              <ProtectedRoute permission="requisitions.view" moduleName="Material Requisitions">
+                <RequisitionsListPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/procurement/requisitions/new"
+            element={
+              <ProtectedRoute permission="requisitions.create" moduleName="Raise Requisition">
+                <CreateRequisitionPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/procurement/requisitions/:id"
+            element={
+              <ProtectedRoute permission="requisitions.view" moduleName="Requisition Details">
+                <RequisitionDetailsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/procurement/purchase-orders"
+            element={
+              <ProtectedRoute permission="purchase_orders.view" moduleName="Purchase Orders">
+                <PurchaseOrdersListPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/procurement/purchase-orders/new"
+            element={
+              <ProtectedRoute permission="purchase_orders.create" moduleName="Create Purchase Order">
+                <CreatePurchaseOrderPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/procurement/purchase-orders/:id"
+            element={
+              <ProtectedRoute permission="purchase_orders.view" moduleName="Purchase Order Details">
+                <PurchaseOrderDetailsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/procurement/rfqs"
+            element={
+              <ProtectedRoute permission="rfq.view" moduleName="RFQs & Comparative">
+                <RfqsListPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/procurement/rfqs/new"
+            element={
+              <ProtectedRoute permission="rfq.create" moduleName="Create RFQ">
+                <CreateRfqPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/procurement/rfqs/:id"
+            element={
+              <ProtectedRoute permission="rfq.view" moduleName="RFQ Details">
+                <RfqDetailsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/procurement/grns"
+            element={
+              <ProtectedRoute permission="grn.view" moduleName="Goods Receipts (GRN)">
+                <GrnsListPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/procurement/grns/new"
+            element={
+              <ProtectedRoute permission="grn.create" moduleName="Record Site Delivery">
+                <CreateGrnPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/procurement/grns/:id"
+            element={
+              <ProtectedRoute permission="grn.view" moduleName="GRN Details">
+                <GrnDetailsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/procurement/invoices"
+            element={
+              <ProtectedRoute permission="invoices.view" moduleName="Vendor Invoices">
+                <InvoicesListPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/procurement/invoices/new"
+            element={
+              <ProtectedRoute permission="invoices.create" moduleName="Record Vendor Invoice">
+                <CreateInvoicePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/procurement/invoices/:id"
+            element={
+              <ProtectedRoute permission="invoices.view" moduleName="Invoice Details">
+                <InvoiceDetailsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/procurement/payments"
+            element={
+              <ProtectedRoute permission="payments.view" moduleName="Vendor Payments">
+                <PaymentsListPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/procurement/payments/new"
+            element={
+              <ProtectedRoute permission="payments.create" moduleName="Record Payment">
+                <CreatePaymentPage />
               </ProtectedRoute>
             }
           />

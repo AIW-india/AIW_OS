@@ -35,6 +35,7 @@ import taskRoutes from './modules/projects/tasks.routes.js';
 import documentRoutes from './modules/projects/documents.routes.js';
 import milestoneTemplateRoutes from './modules/projects/milestone-templates.routes.js';
 import designRoutes from './modules/designs/designs.routes.js';
+import { procurementRoutes } from './modules/procurement/procurement.routes.js';
 
 export function createApp(): Express {
   const app = express();
@@ -108,6 +109,9 @@ export function createApp(): Express {
 
   // Phase 4: Design Management routes (/api/v1/designs/*)
   v1Router.use('/designs', designRoutes);
+
+  // Phase 5: Procurement & Vendor Management routes (/api/v1/procurement/*)
+  v1Router.use('/procurement', procurementRoutes);
 
   app.use(`/api/${env.API_VERSION}`, v1Router);
 
