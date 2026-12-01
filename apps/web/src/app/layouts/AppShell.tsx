@@ -27,6 +27,8 @@ import {
   Calendar,
   Layers,
   Palette,
+  ShoppingCart,
+  Truck,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/lib/auth/AuthContext';
@@ -91,6 +93,54 @@ export const navigationItems: NavigationItem[] = [
     to: '/designs/list',
     icon: Layers,
     permission: 'designs.view',
+  },
+  {
+    name: 'Procurement Hub',
+    to: '/procurement',
+    icon: ShoppingCart,
+    anyPermissions: ['procurement.requests.view', 'vendors.view', 'purchase_orders.view'],
+  },
+  {
+    name: 'Vendor Directory',
+    to: '/procurement/vendors',
+    icon: Building2,
+    permission: 'vendors.view',
+  },
+  {
+    name: 'Material Requisitions',
+    to: '/procurement/requisitions',
+    icon: ClipboardList,
+    permission: 'requisitions.view',
+  },
+  {
+    name: 'Purchase Orders',
+    to: '/procurement/purchase-orders',
+    icon: Truck,
+    permission: 'purchase_orders.view',
+  },
+  {
+    name: 'RFQs & Comparative',
+    to: '/procurement/rfqs',
+    icon: FileSpreadsheet,
+    permission: 'rfq.view',
+  },
+  {
+    name: 'Goods Receipts (GRN)',
+    to: '/procurement/grns',
+    icon: Boxes,
+    permission: 'grn.view',
+  },
+  {
+    name: 'Vendor Invoices',
+    to: '/procurement/invoices',
+    icon: FileText,
+    permission: 'invoices.view',
+  },
+  {
+    name: 'Vendor Payments',
+    to: '/procurement/payments',
+    icon: Calculator,
+    permission: 'payments.view',
   },
   { name: 'Users', to: '/users', icon: Users, permission: 'users.view' },
   { name: 'Departments', to: '/departments', icon: FolderTree, permission: 'departments.view' },
