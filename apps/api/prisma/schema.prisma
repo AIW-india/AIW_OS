@@ -101,6 +101,17 @@ model Organisation {
   contractorCertificates ContractorWorkCertificate[]
   contractorPayments     ContractorPayment[]
 
+  // Phase 7: Workforce, Site Attendance & Leave Management relations
+  attendanceConfig       OrganisationAttendanceConfig?
+  workforceProfiles      WorkforceProfile[]
+  siteAssignments        SiteWorkforceAssignment[]
+  attendanceRecords      AttendanceRecord[]
+  attendanceCorrections  AttendanceCorrection[]
+  leaveTypes             LeaveType[]
+  leaveBalances          LeaveBalance[]
+  leaveRequests          LeaveRequest[]
+  holidayCalendars       HolidayCalendar[]
+
   @@map("organisations")
 }
 
@@ -201,6 +212,16 @@ model User {
   certifiedContractors    ContractorWorkCertificate[] @relation("ContractorCertifiedBy")
   approvedContractors     ContractorWorkCertificate[] @relation("ContractorApprovedBy")
   createdContractorPays   ContractorPayment[]   @relation("ContractorPaymentCreatedBy")
+
+  // Phase 7: Workforce & Attendance relations
+  workforceProfile        WorkforceProfile?     @relation("UserWorkforceProfile")
+  siteAssignments         SiteWorkforceAssignment[] @relation("UserSiteAssignments")
+  attendanceRecords       AttendanceRecord[]    @relation("UserAttendanceRecords")
+  attendanceCorrections   AttendanceCorrection[] @relation("AttendanceCorrectedBy")
+  approvedCorrections     AttendanceCorrection[] @relation("AttendanceCorrectionApprovedBy")
+  leaveBalances           LeaveBalance[]        @relation("UserLeaveBalances")
+  leaveRequests           LeaveRequest[]        @relation("UserLeaveRequests")
+  approvedLeaves          LeaveRequest[]        @relation("LeaveApprovedBy")
 
   @@index([organisationId])
   @@index([departmentId])
@@ -1202,6 +1223,8 @@ model Project {
   customerPayments    CustomerPayment[]
   expenseClaims       ExpenseClaim[]
   contractorCertificates ContractorWorkCertificate[]
+  siteAssignments     SiteWorkforceAssignment[]
+  attendanceRecords   AttendanceRecord[]
 
   @@unique([organisationId, projectNumber])
   @@index([organisationId, status])
@@ -1604,6 +1627,7 @@ model Vendor {
   performanceReviews  VendorPerformanceReview[]
   contractorCertificates ContractorWorkCertificate[]
   contractorPayments  ContractorPayment[]
+  workforceWorkers    WorkforceProfile[]
 
   @@unique([organisationId, vendorNumber])
   @@index([organisationId, status])
@@ -2449,4 +2473,204 @@ model ContractorPayment {
   @@unique([organisationId, paymentNumber])
   @@index([organisationId, vendorId])
   @@map("contractor_payments")
+}
+
+// ==============================================================================
+// PHASE 7: WORKFORCE, SITE ATTENDANCE & LEAVE MANAGEMENT
+// ==============================================================================
+
+model OrganisationAttendanceConfig {
+  id                    String   @id @default(uuid()) @db.Uuid
+  organisationId        String   @unique @map("organisation_id") @db.Uuid
+  workHoursPerDay       Decimal  @default(8.00) @map("work_hours_per_day") @db.Decimal(4, 2)
+  halfDayThresholdHours Decimal  @default(4.00) @map("half_day_threshold_hours") @db.Decimal(4, 2)
+  requireSelfie         Boolean  @default(true) @map("require_selfie")
+  requireGps            Boolean  @default(true) @map("require_gps")
+  geofenceRadiusMeters  Int?     @map("geofence_radius_meters")
+  selfieRetentionDays   Int?     @map("selfie_retention_days")
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation          Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+
+  @@map("organisation_attendance_configs")
+}
+
+model WorkforceProfile {
+  id               String   @id @default(uuid()) @db.Uuid
+  organisationId   String   @map("organisation_id") @db.Uuid
+  userId           String   @unique @map("user_id") @db.Uuid
+  workerType       String   @default("EMPLOYEE") @map("worker_type") // EMPLOYEE, CONTRACTOR_WORKER
+  vendorId         String?  @map("vendor_id") @db.Uuid
+  tradeSkill       String?  @map("trade_skill")
+  employeeCode     String?  @map("employee_code")
+  emergencyContact String?  @map("emergency_contact")
+  status           String   @default("ACTIVE") // ACTIVE, INACTIVE, SUSPENDED
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation     Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  user             User         @relation("UserWorkforceProfile", fields: [userId], references: [id], onDelete: Cascade)
+  vendor           Vendor?      @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+
+  @@index([organisationId, workerType, status])
+  @@index([vendorId])
+  @@map("workforce_profiles")
+}
+
+model SiteWorkforceAssignment {
+  id             String    @id @default(uuid()) @db.Uuid
+  organisationId String    @map("organisation_id") @db.Uuid
+  projectId      String    @map("project_id") @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  assignedFrom   DateTime  @default(now()) @map("assigned_from") @db.Timestamptz(6)
+  assignedTo     DateTime? @map("assigned_to") @db.Timestamptz(6)
+  shiftCode      String    @default("GENERAL") @map("shift_code") // DAY, NIGHT, GENERAL
+  isActive       Boolean   @default(true) @map("is_active")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  project        Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user           User         @relation("UserSiteAssignments", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([organisationId, projectId, userId, isActive])
+  @@map("site_workforce_assignments")
+}
+
+model AttendanceRecord {
+  id                    String    @id @default(uuid()) @db.Uuid
+  organisationId        String    @map("organisation_id") @db.Uuid
+  userId                String    @map("user_id") @db.Uuid
+  projectId             String    @map("project_id") @db.Uuid
+  attendanceDate        DateTime  @map("attendance_date") @db.Date
+  shiftCode             String    @default("GENERAL") @map("shift_code") // DAY, NIGHT, GENERAL, OVERTIME
+  shiftSequence         Int       @default(1) @map("shift_sequence")
+  checkInTime           DateTime  @map("check_in_time") @db.Timestamptz(6)
+  checkOutTime          DateTime? @map("check_out_time") @db.Timestamptz(6)
+  checkInSelfieKey      String?   @map("check_in_selfie_key")
+  checkOutSelfieKey     String?   @map("check_out_selfie_key")
+  checkInLat            Decimal?  @map("check_in_lat") @db.Decimal(10, 7)
+  checkInLng            Decimal?  @map("check_in_lng") @db.Decimal(10, 7)
+  checkOutLat           Decimal?  @map("check_out_lat") @db.Decimal(10, 7)
+  checkOutLng           Decimal?  @map("check_out_lng") @db.Decimal(10, 7)
+  checkInAccuracyMeters Decimal?  @map("check_in_accuracy_meters") @db.Decimal(8, 2)
+  geofenceStatus        String    @default("NO_GPS") @map("geofence_status") // VERIFIED, OUTSIDE_GEOFENCE, NO_GPS
+  workHours             Decimal   @default(0.00) @map("work_hours") @db.Decimal(5, 2)
+  status                String    @default("PRESENT") // PRESENT, HALF_DAY, ABSENT, ON_LEAVE
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation          Organisation           @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  user                  User                   @relation("UserAttendanceRecords", fields: [userId], references: [id], onDelete: Cascade)
+  project               Project                @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  corrections           AttendanceCorrection[]
+
+  @@unique([organisationId, userId, attendanceDate, shiftCode, shiftSequence])
+  @@index([organisationId, projectId, attendanceDate])
+  @@index([organisationId, userId, checkOutTime])
+  @@map("attendance_records")
+}
+
+model AttendanceCorrection {
+  id                   String    @id @default(uuid()) @db.Uuid
+  organisationId       String    @map("organisation_id") @db.Uuid
+  attendanceRecordId   String    @map("attendance_record_id") @db.Uuid
+  originalCheckInTime  DateTime  @map("original_check_in_time") @db.Timestamptz(6)
+  originalCheckOutTime DateTime? @map("original_check_out_time") @db.Timestamptz(6)
+  correctedCheckInTime DateTime  @map("corrected_check_in_time") @db.Timestamptz(6)
+  correctedCheckOutTime DateTime? @map("corrected_check_out_time") @db.Timestamptz(6)
+  reason               String
+  correctedByUserId    String    @map("corrected_by_user_id") @db.Uuid
+  approvalStatus       String    @default("APPROVED") @map("approval_status") // PENDING, APPROVED, REJECTED
+  approvedByUserId     String?   @map("approved_by_user_id") @db.Uuid
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organisation         Organisation     @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  attendanceRecord     AttendanceRecord @relation(fields: [attendanceRecordId], references: [id], onDelete: Cascade)
+  correctedBy          User             @relation("AttendanceCorrectedBy", fields: [correctedByUserId], references: [id], onDelete: Restrict)
+  approvedBy           User?            @relation("AttendanceCorrectionApprovedBy", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([attendanceRecordId])
+  @@map("attendance_corrections")
+}
+
+model LeaveType {
+  id                  String   @id @default(uuid()) @db.Uuid
+  organisationId      String   @map("organisation_id") @db.Uuid
+  name                String
+  code                String
+  annualQuotaDays     Decimal  @default(12.00) @map("annual_quota_days") @db.Decimal(5, 2)
+  maxCarryForwardDays Decimal  @default(0.00) @map("max_carry_forward_days") @db.Decimal(5, 2)
+  isPaid              Boolean  @default(true) @map("is_paid")
+  isActive            Boolean  @default(true) @map("is_active")
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organisation        Organisation   @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  balances            LeaveBalance[]
+  requests            LeaveRequest[]
+
+  @@unique([organisationId, code])
+  @@map("leave_types")
+}
+
+model LeaveBalance {
+  id                 String   @id @default(uuid()) @db.Uuid
+  organisationId     String   @map("organisation_id") @db.Uuid
+  userId             String   @map("user_id") @db.Uuid
+  leaveTypeId        String   @map("leave_type_id") @db.Uuid
+  year               Int
+  allocatedDays      Decimal  @default(0.00) @map("allocated_days") @db.Decimal(5, 2)
+  carriedForwardDays Decimal  @default(0.00) @map("carried_forward_days") @db.Decimal(5, 2)
+  usedDays           Decimal  @default(0.00) @map("used_days") @db.Decimal(5, 2)
+  remainingDays      Decimal  @default(0.00) @map("remaining_days") @db.Decimal(5, 2)
+
+  organisation       Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  user               User         @relation("UserLeaveBalances", fields: [userId], references: [id], onDelete: Cascade)
+  leaveType          LeaveType    @relation(fields: [leaveTypeId], references: [id], onDelete: Cascade)
+
+  @@unique([organisationId, userId, leaveTypeId, year])
+  @@map("leave_balances")
+}
+
+model LeaveRequest {
+  id               String    @id @default(uuid()) @db.Uuid
+  organisationId   String    @map("organisation_id") @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  leaveTypeId      String    @map("leave_type_id") @db.Uuid
+  startDate        DateTime  @map("start_date") @db.Date
+  endDate          DateTime  @map("end_date") @db.Date
+  totalDays        Decimal   @map("total_days") @db.Decimal(5, 2)
+  isHalfDay        Boolean   @default(false) @map("is_half_day")
+  halfDaySession   String?   @map("half_day_session") // FIRST_HALF, SECOND_HALF
+  reason           String
+  status           String    @default("SUBMITTED") // SUBMITTED, APPROVED, REJECTED, CANCELLED
+  approvedByUserId String?   @map("approved_by_user_id") @db.Uuid
+  approvedAt       DateTime? @map("approved_at") @db.Timestamptz(6)
+  rejectionReason  String?   @map("rejection_reason")
+  cancelledAt      DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation     Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  user             User         @relation("UserLeaveRequests", fields: [userId], references: [id], onDelete: Cascade)
+  leaveType        LeaveType    @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
+  approvedBy       User?        @relation("LeaveApprovedBy", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([organisationId, userId, status])
+  @@map("leave_requests")
+}
+
+model HolidayCalendar {
+  id             String   @id @default(uuid()) @db.Uuid
+  organisationId String   @map("organisation_id") @db.Uuid
+  holidayDate    DateTime @map("holiday_date") @db.Date
+  name           String
+  isOptional     Boolean  @default(false) @map("is_optional")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+
+  @@unique([organisationId, holidayDate])
+  @@map("holiday_calendars")
 }
