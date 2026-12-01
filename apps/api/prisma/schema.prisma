@@ -90,6 +90,17 @@ model Organisation {
   vendorPayments     VendorPayment[]
   procurementOutboxEvents ProcurementOutboxEvent[]
 
+  // Phase 6: Finance, Accounts & Project Financial Management relations
+  financialConfig        OrganisationFinancialConfig?
+  customerInvoices       CustomerInvoice[]
+  customerPayments       CustomerPayment[]
+  expenseCategories      ExpenseCategory[]
+  expenseClaims          ExpenseClaim[]
+  salaryStructures       EmployeeSalaryStructure[]
+  payrollRuns            PayrollRun[]
+  contractorCertificates ContractorWorkCertificate[]
+  contractorPayments     ContractorPayment[]
+
   @@map("organisations")
 }
 
@@ -178,6 +189,18 @@ model User {
   createdVendorInvoices   VendorInvoice[]       @relation("VendorInvoiceCreatedBy")
   createdVendorPayments   VendorPayment[]       @relation("VendorPaymentCreatedBy")
   reviewedVendors         VendorPerformanceReview[] @relation("VendorReviewedBy")
+
+  // Phase 6: Finance relations
+  createdCustomerInvoices CustomerInvoice[]     @relation("CustomerInvoiceCreatedBy")
+  createdCustomerPayments CustomerPayment[]     @relation("CustomerPaymentCreatedBy")
+  submittedExpenses       ExpenseClaim[]        @relation("ExpenseSubmittedBy")
+  approvedExpenses        ExpenseClaim[]        @relation("ExpenseApprovedBy")
+  salaryStructure         EmployeeSalaryStructure? @relation("EmployeeSalary")
+  approvedPayrollRuns     PayrollRun[]          @relation("PayrollApprovedBy")
+  payslips                Payslip[]             @relation("EmployeePayslips")
+  certifiedContractors    ContractorWorkCertificate[] @relation("ContractorCertifiedBy")
+  approvedContractors     ContractorWorkCertificate[] @relation("ContractorApprovedBy")
+  createdContractorPays   ContractorPayment[]   @relation("ContractorPaymentCreatedBy")
 
   @@index([organisationId])
   @@index([departmentId])
@@ -1175,6 +1198,10 @@ model Project {
   designPackages      DesignPackage[]
   purchaseRequisitions PurchaseRequisition[]
   purchaseOrders      PurchaseOrder[]
+  customerInvoices    CustomerInvoice[]
+  customerPayments    CustomerPayment[]
+  expenseClaims       ExpenseClaim[]
+  contractorCertificates ContractorWorkCertificate[]
 
   @@unique([organisationId, projectNumber])
   @@index([organisationId, status])
@@ -1229,6 +1256,8 @@ model ProjectMilestone {
   predecessor         ProjectMilestone? @relation("MilestoneDependency", fields: [predecessorMilestoneId], references: [id], onDelete: SetNull)
   dependentMilestones ProjectMilestone[] @relation("MilestoneDependency")
   tasks               ProjectTask[]
+  customerInvoices    CustomerInvoice[]
+  contractorCertificates ContractorWorkCertificate[]
 
   @@index([organisationId])
   @@index([projectId, sequenceOrder])
@@ -1573,6 +1602,8 @@ model Vendor {
   invoices            VendorInvoice[]
   payments            VendorPayment[]
   performanceReviews  VendorPerformanceReview[]
+  contractorCertificates ContractorWorkCertificate[]
+  contractorPayments  ContractorPayment[]
 
   @@unique([organisationId, vendorNumber])
   @@index([organisationId, status])
@@ -2127,4 +2158,295 @@ model ProcurementOutboxEvent {
   @@index([organisationId, status, retryCount, createdAt])
   @@index([aggregateId])
   @@map("procurement_outbox_events")
+}
+
+// ==============================================================================
+// PHASE 6: FINANCE, ACCOUNTS & PROJECT FINANCIAL MANAGEMENT
+// ==============================================================================
+
+model OrganisationFinancialConfig {
+  id                       String   @id @default(uuid()) @db.Uuid
+  organisationId           String   @unique @map("organisation_id") @db.Uuid
+  financialYearStartMonth  Int      @default(4) @map("financial_year_start_month")
+  defaultCurrency          String   @default("INR") @map("default_currency")
+  gstin                    String?
+  stateCode                String?  @map("state_code")
+  defaultGstRate           Decimal  @default(18.00) @map("default_gst_rate") @db.Decimal(5, 2)
+  invoicePrefix            String   @default("INV") @map("invoice_prefix")
+  paymentPrefix            String   @default("REC") @map("payment_prefix")
+  expenseApprovalThreshold Decimal  @default(25000.00) @map("expense_approval_threshold") @db.Decimal(18, 2)
+  createdAt                DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation             Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+
+  @@map("organisation_financial_configs")
+}
+
+model CustomerInvoice {
+  id              String    @id @default(uuid()) @db.Uuid
+  organisationId  String    @map("organisation_id") @db.Uuid
+  invoiceNumber   String    @map("invoice_number")
+  revisionNumber  Int       @default(0) @map("revision_number")
+  projectId       String    @map("project_id") @db.Uuid
+  quotationId     String?   @map("quotation_id") @db.Uuid
+  milestoneId     String?   @map("milestone_id") @db.Uuid
+  parentInvoiceId String?   @map("parent_invoice_id") @db.Uuid
+  customerId      String    @map("customer_id") @db.Uuid
+  invoiceType     String    @default("MILESTONE") // ADVANCE, MILESTONE, PARTIAL, FINAL, CREDIT_NOTE, DEBIT_NOTE
+  status          String    @default("DRAFT") // DRAFT, ISSUED, PARTIALLY_PAID, PAID, OVERDUE, CANCELLED
+  issueDate       DateTime  @map("issue_date") @db.Timestamptz(6)
+  dueDate         DateTime  @map("due_date") @db.Timestamptz(6)
+  subtotalAmount  Decimal   @map("subtotal_amount") @db.Decimal(18, 2)
+  taxAmount       Decimal   @map("tax_amount") @db.Decimal(18, 2)
+  totalAmount     Decimal   @map("total_amount") @db.Decimal(18, 2)
+  paidAmount      Decimal   @default(0.00) @map("paid_amount") @db.Decimal(18, 2)
+  notes           String?
+  createdByUserId String?   @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation    Organisation      @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  project         Project           @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  milestone       ProjectMilestone? @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  createdBy       User?             @relation("CustomerInvoiceCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  items           CustomerInvoiceItem[]
+  allocations     CustomerPaymentAllocation[]
+
+  @@unique([organisationId, invoiceNumber, revisionNumber])
+  @@index([organisationId, status])
+  @@index([projectId])
+  @@index([customerId])
+  @@map("customer_invoices")
+}
+
+model CustomerInvoiceItem {
+  id          String   @id @default(uuid()) @db.Uuid
+  invoiceId   String   @map("invoice_id") @db.Uuid
+  description String
+  hsnSacCode  String?  @map("hsn_sac_code")
+  quantity    Decimal  @db.Decimal(18, 4)
+  unitRate    Decimal  @map("unit_rate") @db.Decimal(18, 2)
+  taxRate     Decimal  @default(18.00) @map("tax_rate") @db.Decimal(5, 2)
+  taxAmount   Decimal  @map("tax_amount") @db.Decimal(18, 2)
+  lineTotal   Decimal  @map("line_total") @db.Decimal(18, 2)
+
+  invoice     CustomerInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+  @@map("customer_invoice_items")
+}
+
+model CustomerPayment {
+  id                String   @id @default(uuid()) @db.Uuid
+  organisationId    String   @map("organisation_id") @db.Uuid
+  paymentNumber     String   @map("payment_number")
+  customerId        String   @map("customer_id") @db.Uuid
+  projectId         String?  @map("project_id") @db.Uuid
+  paymentType       String   @default("MILESTONE") // ADVANCE, MILESTONE, PROGRESS, FINAL
+  amount            Decimal  @db.Decimal(18, 2)
+  allocatedAmount   Decimal  @default(0.00) @map("allocated_amount") @db.Decimal(18, 2)
+  unallocatedAmount Decimal  @default(0.00) @map("unallocated_amount") @db.Decimal(18, 2)
+  paymentMode       String   // NEFT, RTGS, CHEQUE, UPI
+  paymentReference  String?  @map("payment_reference")
+  paymentDate       DateTime @map("payment_date") @db.Timestamptz(6)
+  settlementStatus  String   @default("RECORDED") @map("settlement_status") // RECORDED, BANK_RECONCILED
+  remarks           String?
+  createdByUserId   String?  @map("created_by_user_id") @db.Uuid
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation      Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  project           Project?     @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  createdBy         User?        @relation("CustomerPaymentCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  allocations       CustomerPaymentAllocation[]
+
+  @@unique([organisationId, paymentNumber])
+  @@index([organisationId, customerId])
+  @@map("customer_payments")
+}
+
+model CustomerPaymentAllocation {
+  id              String   @id @default(uuid()) @db.Uuid
+  paymentId       String   @map("payment_id") @db.Uuid
+  invoiceId       String   @map("invoice_id") @db.Uuid
+  allocatedAmount Decimal  @map("allocated_amount") @db.Decimal(18, 2)
+  allocatedAt     DateTime @default(now()) @map("allocated_at") @db.Timestamptz(6)
+
+  payment         CustomerPayment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  invoice         CustomerInvoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@index([paymentId])
+  @@index([invoiceId])
+  @@map("customer_payment_allocations")
+}
+
+model ExpenseCategory {
+  id             String   @id @default(uuid()) @db.Uuid
+  organisationId String   @map("organisation_id") @db.Uuid
+  name           String
+  code           String
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organisation   Organisation   @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  expenses       ExpenseClaim[]
+
+  @@unique([organisationId, code])
+  @@map("expense_categories")
+}
+
+model ExpenseClaim {
+  id                String    @id @default(uuid()) @db.Uuid
+  organisationId    String    @map("organisation_id") @db.Uuid
+  claimNumber       String    @map("claim_number")
+  projectId         String?   @map("project_id") @db.Uuid
+  categoryId        String    @map("category_id") @db.Uuid
+  submittedByUserId String    @map("submitted_by_user_id") @db.Uuid
+  title             String
+  expenseDate       DateTime  @map("expense_date") @db.Timestamptz(6)
+  totalAmount       Decimal   @map("total_amount") @db.Decimal(18, 2)
+  status            String    @default("SUBMITTED") // DRAFT, SUBMITTED, APPROVED, REIMBURSED, REJECTED
+  receiptFileUrl    String?   @map("receipt_file_url")
+  remarks           String?
+  approvedByUserId  String?   @map("approved_by_user_id") @db.Uuid
+  approvedAt        DateTime? @map("approved_at") @db.Timestamptz(6)
+  reimbursedAt      DateTime? @map("reimbursed_at") @db.Timestamptz(6)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation      Organisation    @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  project           Project?        @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  category          ExpenseCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  submittedBy       User            @relation("ExpenseSubmittedBy", fields: [submittedByUserId], references: [id], onDelete: Restrict)
+  approvedBy        User?           @relation("ExpenseApprovedBy", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([organisationId, claimNumber])
+  @@index([organisationId, status])
+  @@index([projectId])
+  @@map("expense_claims")
+}
+
+model EmployeeSalaryStructure {
+  id                  String   @id @default(uuid()) @db.Uuid
+  organisationId      String   @map("organisation_id") @db.Uuid
+  userId              String   @unique @map("user_id") @db.Uuid
+  basicSalary         Decimal  @map("basic_salary") @db.Decimal(18, 2)
+  hra                 Decimal  @default(0.00) @db.Decimal(18, 2)
+  specialAllowance    Decimal  @default(0.00) @map("special_allowance") @db.Decimal(18, 2)
+  conveyanceAllowance Decimal  @default(0.00) @map("conveyance_allowance") @db.Decimal(18, 2)
+  pfDeduction         Decimal  @default(0.00) @map("pf_deduction") @db.Decimal(18, 2)
+  esiDeduction        Decimal  @default(0.00) @map("esi_deduction") @db.Decimal(18, 2)
+  ptDeduction         Decimal  @default(0.00) @map("pt_deduction") @db.Decimal(18, 2)
+  tdsDeduction        Decimal  @default(0.00) @map("tds_deduction") @db.Decimal(18, 2)
+  effectiveFrom       DateTime @default(now()) @map("effective_from") @db.Timestamptz(6)
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation        Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  user                User         @relation("EmployeeSalary", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([organisationId])
+  @@map("employee_salary_structures")
+}
+
+model PayrollRun {
+  id               String    @id @default(uuid()) @db.Uuid
+  organisationId   String    @map("organisation_id") @db.Uuid
+  runNumber        String    @map("run_number")
+  month            Int
+  year             Int
+  status           String    @default("PROCESSED") // DRAFT, PROCESSED, APPROVED, PAID
+  totalGross       Decimal   @map("total_gross") @db.Decimal(18, 2)
+  totalDeductions  Decimal   @map("total_deductions") @db.Decimal(18, 2)
+  totalNetPayable  Decimal   @map("total_net_payable") @db.Decimal(18, 2)
+  approvedByUserId String?   @map("approved_by_user_id") @db.Uuid
+  approvedAt       DateTime? @map("approved_at") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation     Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  approvedBy       User?        @relation("PayrollApprovedBy", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+  payslips         Payslip[]
+
+  @@unique([organisationId, month, year])
+  @@index([organisationId, status])
+  @@map("payroll_runs")
+}
+
+model Payslip {
+  id              String    @id @default(uuid()) @db.Uuid
+  payrollRunId    String    @map("payroll_run_id") @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  grossEarnings   Decimal   @map("gross_earnings") @db.Decimal(18, 2)
+  totalDeductions Decimal   @map("total_deductions") @db.Decimal(18, 2)
+  advanceRecovery Decimal   @default(0.00) @map("advance_recovery") @db.Decimal(18, 2)
+  netPayable      Decimal   @map("net_payable") @db.Decimal(18, 2)
+  paymentStatus   String    @default("PENDING") @map("payment_status") // PENDING, PAID
+  paidAt          DateTime? @map("paid_at") @db.Timestamptz(6)
+
+  payrollRun      PayrollRun @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
+  user            User       @relation("EmployeePayslips", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([payrollRunId, userId])
+  @@map("payslips")
+}
+
+model ContractorWorkCertificate {
+  id                String    @id @default(uuid()) @db.Uuid
+  organisationId    String    @map("organisation_id") @db.Uuid
+  certificateNumber String    @map("certificate_number")
+  projectId         String    @map("project_id") @db.Uuid
+  milestoneId       String?   @map("milestone_id") @db.Uuid
+  vendorId          String    @map("vendor_id") @db.Uuid
+  workDescription   String    @map("work_description")
+  approvedQty       Decimal   @map("approved_qty") @db.Decimal(18, 4)
+  contractRate      Decimal   @map("contract_rate") @db.Decimal(18, 2)
+  grossAmount       Decimal   @map("gross_amount") @db.Decimal(18, 2)
+  retentionPct      Decimal   @default(5.00) @map("retention_pct") @db.Decimal(5, 2)
+  retentionAmount   Decimal   @default(0.00) @map("retention_amount") @db.Decimal(18, 2)
+  advanceRecovery   Decimal   @default(0.00) @map("advance_recovery") @db.Decimal(18, 2)
+  netPayableAmount  Decimal   @map("net_payable_amount") @db.Decimal(18, 2)
+  status            String    @default("SUBMITTED") // DRAFT, SUBMITTED, CERTIFIED, APPROVED, PAID
+  certifiedByUserId String?   @map("certified_by_user_id") @db.Uuid
+  approvedByUserId  String?   @map("approved_by_user_id") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation      Organisation      @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  project           Project           @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  milestone         ProjectMilestone? @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  vendor            Vendor            @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  certifiedBy       User?             @relation("ContractorCertifiedBy", fields: [certifiedByUserId], references: [id], onDelete: SetNull)
+  approvedBy        User?             @relation("ContractorApprovedBy", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+  payments          ContractorPayment[]
+
+  @@unique([organisationId, certificateNumber])
+  @@index([organisationId, status])
+  @@index([projectId])
+  @@map("contractor_work_certificates")
+}
+
+model ContractorPayment {
+  id               String   @id @default(uuid()) @db.Uuid
+  organisationId   String   @map("organisation_id") @db.Uuid
+  paymentNumber    String   @map("payment_number")
+  certificateId    String   @map("certificate_id") @db.Uuid
+  vendorId         String   @map("vendor_id") @db.Uuid
+  amount           Decimal  @db.Decimal(18, 2)
+  paymentMode      String   // NEFT, RTGS, CHEQUE, UPI
+  paymentReference String?  @map("payment_reference")
+  paymentDate      DateTime @map("payment_date") @db.Timestamptz(6)
+  settlementStatus String   @default("RECORDED") @map("settlement_status") // RECORDED, BANK_RECONCILED
+  createdByUserId  String?  @map("created_by_user_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organisation     Organisation              @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  certificate      ContractorWorkCertificate @relation(fields: [certificateId], references: [id], onDelete: Restrict)
+  vendor           Vendor                    @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  createdBy        User?                     @relation("ContractorPaymentCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([organisationId, paymentNumber])
+  @@index([organisationId, vendorId])
+  @@map("contractor_payments")
 }

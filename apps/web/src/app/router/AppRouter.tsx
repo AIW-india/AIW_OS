@@ -59,6 +59,14 @@ import { CreateInvoicePage } from '@/modules/procurement/CreateInvoicePage';
 import { InvoiceDetailsPage } from '@/modules/procurement/InvoiceDetailsPage';
 import { PaymentsListPage } from '@/modules/procurement/PaymentsListPage';
 import { CreatePaymentPage } from '@/modules/procurement/CreatePaymentPage';
+import { FinanceDashboardPage } from '@/modules/finance/FinanceDashboardPage';
+import { CustomerInvoicesPage } from '@/modules/finance/CustomerInvoicesPage';
+import { CustomerPaymentsPage } from '@/modules/finance/CustomerPaymentsPage';
+import { ExpensesPage } from '@/modules/finance/ExpensesPage';
+import { PayrollPage } from '@/modules/finance/PayrollPage';
+import { ContractorsPage } from '@/modules/finance/ContractorsPage';
+import { CashFlowPage } from '@/modules/finance/CashFlowPage';
+import { FinanceSettingsPage } from '@/modules/finance/FinanceSettingsPage';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { LoadingSpinner } from '@/components/feedback/LoadingSpinner';
 import { AccessDeniedPage } from '@/components/feedback/AccessDeniedPage';
@@ -598,6 +606,72 @@ export function AppRouter() {
             element={
               <ProtectedRoute permission="payments.create" moduleName="Record Payment">
                 <CreatePaymentPage />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* Phase 6: Finance, Accounts & Project Financial Management */}
+          <Route
+            path="/finance"
+            element={
+              <ProtectedRoute permission="finance.dashboard.view" moduleName="Finance Hub">
+                <FinanceDashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/finance/invoices"
+            element={
+              <ProtectedRoute permission="finance.invoices.view" moduleName="Customer Invoices">
+                <CustomerInvoicesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/finance/customer-payments"
+            element={
+              <ProtectedRoute permission="finance.payments.view" moduleName="Customer Payments">
+                <CustomerPaymentsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/finance/expenses"
+            element={
+              <ProtectedRoute permission="finance.expenses.view" moduleName="Expense Claims">
+                <ExpensesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/finance/payroll"
+            element={
+              <ProtectedRoute permission="finance.payroll.view" moduleName="Employee Payroll">
+                <PayrollPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/finance/contractors"
+            element={
+              <ProtectedRoute permission="finance.contractors.view" moduleName="Contractor Billing">
+                <ContractorsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/finance/cash-flow"
+            element={
+              <ProtectedRoute permission="finance.reports.view" moduleName="Cash Flow Forecast">
+                <CashFlowPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/finance/settings"
+            element={
+              <ProtectedRoute permission="finance.config.view" moduleName="Financial Settings">
+                <FinanceSettingsPage />
               </ProtectedRoute>
             }
           />

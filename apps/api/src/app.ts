@@ -36,6 +36,7 @@ import documentRoutes from './modules/projects/documents.routes.js';
 import milestoneTemplateRoutes from './modules/projects/milestone-templates.routes.js';
 import designRoutes from './modules/designs/designs.routes.js';
 import { procurementRoutes } from './modules/procurement/procurement.routes.js';
+import { financeRoutes } from './modules/finance/finance.routes.js';
 
 export function createApp(): Express {
   const app = express();
@@ -112,6 +113,9 @@ export function createApp(): Express {
 
   // Phase 5: Procurement & Vendor Management routes (/api/v1/procurement/*)
   v1Router.use('/procurement', procurementRoutes);
+
+  // Phase 6: Finance, Accounts & Project Financial Management (/api/v1/finance/*)
+  v1Router.use('/finance', financeRoutes);
 
   app.use(`/api/${env.API_VERSION}`, v1Router);
 
