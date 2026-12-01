@@ -1,4 +1,7 @@
 import { Router, type Request, type Response } from 'express';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import crypto from 'node:crypto';
 import { prisma } from '../../database/prisma.js';
 import { requireAuth, requirePermission } from '../../common/middleware/auth.middleware.js';
 import { validateRequest } from '../../common/middleware/validate.js';
@@ -17,6 +20,70 @@ import {
 } from './workforce.service.js';
 
 export const attendanceRoutes = Router();
+
+const SELFIE_ROOT = path.resolve(process.cwd(), 'uploads', 'attendance-selfies');
+const MAX_SELFIE_BYTES = 5 * 1024 * 1024; // 5 MB
+
+attendanceRoutes.post(
+  '/selfie',
+  requireAuth,
+  asyncHandler(async (req: Request, res: Response) => {
+    const organisationId = req.auth!.organisationId!;
+    const { imageDataUrl } = req.body as { imageDataUrl?: string };
+    if (!imageDataUrl || typeof imageDataUrl !== 'string') {
+      throw new BadRequestError('imageDataUrl is required');
+    }
+    const match = imageDataUrl.match(/^data:(image\/(?:jpeg|png));base64,([A-Za-z0-9+/=]+)$/);
+    if (!match) {
+      throw new BadRequestError('Invalid selfie format. Only JPEG and PNG are supported.');
+    }
+    const mime = match[1];
+    const buffer = Buffer.from(match[2], 'base64');
+    if (buffer.length > MAX_SELFIE_BYTES) {
+      throw new BadRequestError('Selfie exceeds 5 MB limit');
+    }
+
+    const ext = mime === 'image/png' ? 'png' : 'jpg';
+    const fileName = `${crypto.randomUUID()}.${ext}`;
+    const orgDir = path.join(SELFIE_ROOT, organisationId);
+    await fs.mkdir(orgDir, { recursive: true });
+    await fs.writeFile(path.join(orgDir, fileName), buffer);
+
+    res.status(201).json({ data: { selfieKey: fileName }, meta: { requestId: req.id } });
+  }),
+);
+
+attendanceRoutes.get(
+  '/:id/selfie/:type',
+  requireAuth,
+  asyncHandler(async (req: Request, res: Response) => {
+    const organisationId = req.auth!.organisationId!;
+    const userId = req.auth!.userId;
+    const { id, type } = req.params;
+
+    const record = await prisma.attendanceRecord.findFirst({ where: { id, organisationId } });
+    if (!record) throw new NotFoundError('Attendance record not found');
+
+    const canViewTeam = (req.auth!.permissions || []).includes('attendance.view_team');
+    if (record.userId !== userId && !canViewTeam) {
+      throw new ForbiddenError('Not authorised to view this attendance selfie');
+    }
+
+    const key = type === 'out' ? record.checkOutSelfieKey : record.checkInSelfieKey;
+    if (!key) throw new NotFoundError('Selfie not found for this record');
+
+    const safeName = path.basename(key);
+    const filePath = path.join(SELFIE_ROOT, organisationId, safeName);
+    try {
+      const data = await fs.readFile(filePath);
+      res.setHeader('Content-Type', safeName.endsWith('.png') ? 'image/png' : 'image/jpeg');
+      res.setHeader('Cache-Control', 'private, max-age=300');
+      res.status(200).send(data);
+    } catch {
+      throw new NotFoundError('Selfie image file not found');
+    }
+  }),
+);
 
 attendanceRoutes.post(
   '/check-in',

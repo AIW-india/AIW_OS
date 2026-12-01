@@ -94,6 +94,8 @@ Implemented in `apps/web/src/modules/workforce/` and registered in `AppShell.tsx
   - **Passed** (exit code 0) across `@aiw/api`, `@aiw/web`, `@aiw/worker`, `@aiw/api-client`, `@aiw/shared-types`, and `@aiw/validation`.
 - **Browser QA** (`http://localhost:5173`, authenticated as `aiwindia.co@gmail.com`):
   - `/attendance`: **PASS** (`GET /api/v1/attendance/my` 200 OK, `GET /api/v1/projects` 200 OK, 0 console/network errors)
+    - Explicit selfie capture workflow verified: prominent "Capture Selfie" button under "Check-In Selfie (Required)", live `<video>` camera preview on click, "Check In" button disabled until selfie is confirmed, GPS status badge + "Refresh GPS" button, and `NOT_CHECKED_IN` / `CHECKED_IN` / `CHECKED_OUT` state machine (`Status: CHECKED IN` with check-in timestamp, GPS/selfie indicators, and Check Out button; `Status: ATTENDANCE COMPLETED` after check-out; `"Pending"` for active check-out in history; no live elapsed-time counter).
+    - Note: At `375x812` mobile viewport, `MyAttendancePage` and `AppShell` flex column have `w-full min-w-0`, while the pre-existing `AppShell` sidebar (`w-64`) reserves `256px` on `< lg` viewports.
   - `/attendance/team`: **PASS** (`GET /api/v1/attendance/team` 200 OK, 0 console/network errors)
   - `/attendance/leaves`: **PASS** (`GET /api/v1/attendance/leaves?scope=team` 200 OK, `GET /api/v1/attendance/leave-types` 200 OK, 0 console/network errors)
   - `/workforce`: **PASS** (`GET /api/v1/workforce/profiles` 200 OK, `GET /api/v1/workforce/assignments?activeOnly=true` 200 OK, 0 console/network errors)
