@@ -151,6 +151,9 @@ export const BASELINE_PERMISSIONS: PermissionDef[] = [
   { code: 'attendance.view_own', module: 'attendance', action: 'view_own', description: 'View personal attendance logs and history', superAdminDefault: true },
   { code: 'attendance.view_team', module: 'attendance', action: 'view_team', description: 'View team and site worker attendance', superAdminDefault: true },
   { code: 'attendance.manage', module: 'attendance', action: 'manage', description: 'Manage and correct workforce attendance records', superAdminDefault: true },
+  { code: 'attendance.leave.apply', module: 'attendance', action: 'apply_leave', description: 'Submit personal leave requests', superAdminDefault: true },
+  { code: 'attendance.leave.approve', module: 'attendance', action: 'approve_leave', description: 'Approve or reject team leave requests (Restricted)', superAdminDefault: false },
+  { code: 'attendance.config.manage', module: 'attendance', action: 'manage_config', description: 'Configure attendance shifts, geofence, and retention settings', superAdminDefault: true },
   { code: 'workforce.view', module: 'workforce', action: 'view', description: 'View workforce and contractor rosters', superAdminDefault: true },
   { code: 'workforce.create', module: 'workforce', action: 'create', description: 'Onboard and register new workforce members', superAdminDefault: true },
   { code: 'workforce.update', module: 'workforce', action: 'update', description: 'Update workforce profiles and skill credentials', superAdminDefault: true },
@@ -346,6 +349,7 @@ export const PREDEFINED_ROLE_TEMPLATES: PredefinedRoleTemplate[] = [
       'attendance.check_in',
       'attendance.check_out',
       'attendance.view_own',
+      'attendance.leave.apply',
     ],
   },
 ];

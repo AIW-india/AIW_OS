@@ -37,6 +37,9 @@ import milestoneTemplateRoutes from './modules/projects/milestone-templates.rout
 import designRoutes from './modules/designs/designs.routes.js';
 import { procurementRoutes } from './modules/procurement/procurement.routes.js';
 import { financeRoutes } from './modules/finance/finance.routes.js';
+import { workforceRoutes } from './modules/workforce/workforce.routes.js';
+import { attendanceRoutes } from './modules/workforce/attendance.routes.js';
+import { leaveRoutes } from './modules/workforce/leaves.routes.js';
 
 export function createApp(): Express {
   const app = express();
@@ -116,6 +119,11 @@ export function createApp(): Express {
 
   // Phase 6: Finance, Accounts & Project Financial Management (/api/v1/finance/*)
   v1Router.use('/finance', financeRoutes);
+
+  // Phase 7: Workforce, Site Attendance & Leave Management
+  v1Router.use('/workforce', workforceRoutes);
+  v1Router.use('/attendance', attendanceRoutes);
+  v1Router.use('/attendance', leaveRoutes);
 
   app.use(`/api/${env.API_VERSION}`, v1Router);
 

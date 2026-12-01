@@ -67,6 +67,10 @@ import { PayrollPage } from '@/modules/finance/PayrollPage';
 import { ContractorsPage } from '@/modules/finance/ContractorsPage';
 import { CashFlowPage } from '@/modules/finance/CashFlowPage';
 import { FinanceSettingsPage } from '@/modules/finance/FinanceSettingsPage';
+import { MyAttendancePage } from '@/modules/workforce/MyAttendancePage';
+import { TeamAttendancePage } from '@/modules/workforce/TeamAttendancePage';
+import { LeavesPage } from '@/modules/workforce/LeavesPage';
+import { WorkforceDirectoryPage } from '@/modules/workforce/WorkforceDirectoryPage';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { LoadingSpinner } from '@/components/feedback/LoadingSpinner';
 import { AccessDeniedPage } from '@/components/feedback/AccessDeniedPage';
@@ -672,6 +676,40 @@ export function AppRouter() {
             element={
               <ProtectedRoute permission="finance.config.view" moduleName="Financial Settings">
                 <FinanceSettingsPage />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* Phase 7: Workforce, Site Attendance & Leave Management */}
+          <Route
+            path="/attendance"
+            element={
+              <ProtectedRoute permission="attendance.view_own" moduleName="My Attendance">
+                <MyAttendancePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/attendance/team"
+            element={
+              <ProtectedRoute permission="attendance.view_team" moduleName="Team Attendance">
+                <TeamAttendancePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/attendance/leaves"
+            element={
+              <ProtectedRoute permission="attendance.view_own" moduleName="Leave Requests">
+                <LeavesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/workforce"
+            element={
+              <ProtectedRoute permission="workforce.view" moduleName="Workforce Directory">
+                <WorkforceDirectoryPage />
               </ProtectedRoute>
             }
           />

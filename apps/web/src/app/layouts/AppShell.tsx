@@ -190,6 +190,30 @@ export const navigationItems: NavigationItem[] = [
     icon: Shield,
     permission: 'finance.config.view',
   },
+  {
+    name: 'My Attendance',
+    to: '/attendance',
+    icon: MapPin,
+    permission: 'attendance.view_own',
+  },
+  {
+    name: 'Team Attendance',
+    to: '/attendance/team',
+    icon: Users,
+    permission: 'attendance.view_team',
+  },
+  {
+    name: 'Leave Requests',
+    to: '/attendance/leaves',
+    icon: Calendar,
+    permission: 'attendance.view_own',
+  },
+  {
+    name: 'Workforce Directory',
+    to: '/workforce',
+    icon: Briefcase,
+    permission: 'workforce.view',
+  },
   { name: 'Users', to: '/users', icon: Users, permission: 'users.view' },
   { name: 'Departments', to: '/departments', icon: FolderTree, permission: 'departments.view' },
   { name: 'Designations', to: '/designations', icon: Award, permission: 'designations.view' },
@@ -306,7 +330,7 @@ export function AppShell() {
         </div>
       </aside>
 
-      <div className="flex flex-1 flex-col">
+      <div className="flex flex-1 flex-col min-w-0">
         <header className="flex h-16 items-center justify-between border-b border-slate-200 bg-white px-4 lg:px-8">
           <div className="flex items-center gap-3">
             <button
