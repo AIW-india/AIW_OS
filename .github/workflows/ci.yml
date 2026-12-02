@@ -37,6 +37,9 @@ jobs:
         run: npm run prisma:generate
 
       - name: Validate Prisma schema
+        env:
+          DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/placeholder
+          DIRECT_URL: postgresql://placeholder:placeholder@localhost:5432/placeholder
         run: npx prisma validate --schema=apps/api/prisma/schema.prisma
 
       - name: Validate formatting on workflows and changed files
@@ -60,6 +63,12 @@ jobs:
 
           git diff -z --name-only --diff-filter=ACMRT "$BASE_SHA" "$HEAD_SHA" -- '*.ts' '*.tsx' '*.js' '*.json' '*.md' '*.yml' '*.yaml' \
             | xargs -0 -r npx prettier --check --end-of-line auto
+
+      - name: Build internal shared packages
+        run: |
+          npm run build --workspace=@aiw/shared-types
+          npm run build --workspace=@aiw/validation
+          npm run build --workspace=@aiw/api-client
 
       - name: Typecheck all workspaces
         run: npm run typecheck
@@ -113,6 +122,11 @@ jobs:
 
       - name: Generate Prisma client
         run: npm run prisma:generate
+
+      - name: Build API workspace dependencies
+        run: |
+          npm run build --workspace=@aiw/shared-types
+          npm run build --workspace=@aiw/validation
 
       - name: Apply Prisma migrations to CI database
         run: npx prisma migrate deploy --schema=apps/api/prisma/schema.prisma
