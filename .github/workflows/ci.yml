@@ -67,11 +67,15 @@ jobs:
       - name: Build internal shared packages
         run: |
           npm run build --workspace=@aiw/shared-types
+          npm run build --workspace=@aiw/storage
           npm run build --workspace=@aiw/validation
           npm run build --workspace=@aiw/api-client
 
       - name: Typecheck all workspaces
         run: npm run typecheck
+
+      - name: Run storage tests
+        run: npm run test --workspace=@aiw/storage
 
       - name: Run web tests
         run: npm run test --workspace=@aiw/web
@@ -107,6 +111,7 @@ jobs:
       DIRECT_URL: postgresql://aiw_ci:aiw_ci_password@localhost:5432/aiw_os_test
       BETTER_AUTH_SECRET: ci-only-ephemeral-better-auth-secret-key-01
       SESSION_SECRET: ci-only-ephemeral-session-secret-key-01
+      STORAGE_PROVIDER: local
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -123,9 +128,10 @@ jobs:
       - name: Generate Prisma client
         run: npm run prisma:generate
 
-      - name: Build API workspace dependencies
+      - name: Build API and worker workspace dependencies
         run: |
           npm run build --workspace=@aiw/shared-types
+          npm run build --workspace=@aiw/storage
           npm run build --workspace=@aiw/validation
 
       - name: Apply Prisma migrations to CI database
@@ -133,3 +139,6 @@ jobs:
 
       - name: Run API unit, integration & security tests
         run: npm run test --workspace=@aiw/api
+
+      - name: Run worker integration tests
+        run: npm run test --workspace=@aiw/worker

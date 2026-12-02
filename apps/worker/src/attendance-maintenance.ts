@@ -1,17 +1,23 @@
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import { PrismaClient } from '@prisma/client';
-
-const prisma = new PrismaClient();
-const SELFIE_ROOT = path.resolve(process.cwd(), 'uploads', 'attendance-selfies');
-const REPORT_ROOT = path.resolve(process.cwd(), 'uploads', 'attendance-reports');
+import {
+  buildAppObjectKey,
+  enqueueStorageDeletion,
+  validateAppObjectKey,
+  type ObjectStorageAdapter,
+} from '@aiw/storage';
+import { workerPrisma, workerStorage } from './config.js';
 
 function csvEscape(val: string | number | null | undefined): string {
   const s = String(val ?? '');
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-export async function generateMonthlyAttendanceReports(referenceDate = new Date()): Promise<number> {
+export async function generateMonthlyAttendanceReports(
+  referenceDate = new Date(),
+  prisma: PrismaClient = workerPrisma,
+  storage: ObjectStorageAdapter = workerStorage,
+): Promise<number> {
   const year =
     referenceDate.getUTCMonth() === 0
       ? referenceDate.getUTCFullYear() - 1
@@ -54,15 +60,26 @@ export async function generateMonthlyAttendanceReports(referenceDate = new Date(
       ].join(','),
     );
 
-    const orgReportDir = path.join(REPORT_ROOT, org.id);
-    await fs.mkdir(orgReportDir, { recursive: true });
-    const reportPath = path.join(orgReportDir, `attendance-${monthLabel}.csv`);
-    await fs.writeFile(reportPath, [header, ...rows].join('\n'), 'utf8');
+    const csvBody = Buffer.from([header, ...rows].join('\n'), 'utf8');
+    const objectKey = buildAppObjectKey(
+      'attendance-reports',
+      org.id,
+      undefined,
+      `attendance-${monthLabel}.csv`,
+    );
+
+    // Upload-before-audit ordering: abort if upload fails so AuditLog never misreports success
+    await storage.putObject({
+      key: objectKey,
+      body: csvBody,
+      contentType: 'text/csv; charset=utf-8',
+      contentLength: csvBody.length,
+    });
 
     const recipients = await prisma.userRole.findMany({
       where: {
         organisationId: org.id,
-        role: { code: { in: ['ORG_SUPER_ADMIN', 'ADMIN'] } },
+        role: { code: { in: ['ORGANISATION_SUPER_ADMIN', 'ORG_SUPER_ADMIN', 'ADMIN'] } },
       },
       include: { user: { select: { id: true, email: true } } },
     });
@@ -78,14 +95,14 @@ export async function generateMonthlyAttendanceReports(referenceDate = new Date(
         metadataJson: {
           month: monthLabel,
           recordCount: records.length,
-          reportPath,
+          objectKey,
           recipientEmails,
         },
       },
     });
 
     console.log(
-      `[Worker] Generated monthly attendance report for ${org.name} (${monthLabel}): ${records.length} records -> ${recipientEmails.join(', ')}`,
+      `[Worker] Generated monthly attendance report for ${org.name} (${monthLabel}): ${records.length} records -> ${objectKey}`,
     );
     generatedCount += 1;
   }
@@ -93,7 +110,57 @@ export async function generateMonthlyAttendanceReports(referenceDate = new Date(
   return generatedCount;
 }
 
-export async function purgeExpiredAttendanceSelfies(now = new Date()): Promise<number> {
+export async function purgeExpiredPendingSelfies(
+  prisma: PrismaClient = workerPrisma,
+  batchSize = 100,
+): Promise<number> {
+  let totalExpired = 0;
+
+  while (true) {
+    const expiredCount = await prisma.$transaction(async (tx) => {
+      const expired = await tx.$queryRawUnsafe<
+        Array<{ id: string; organisationId: string; objectKey: string }>
+      >(
+        `
+        WITH expired AS (
+          SELECT "id"
+          FROM "pending_selfie_uploads"
+          WHERE "status" = 'PENDING'
+            AND "expires_at" <= NOW()
+          ORDER BY "expires_at" ASC
+          LIMIT $1
+          FOR UPDATE SKIP LOCKED
+        )
+        UPDATE "pending_selfie_uploads" p
+        SET "status" = 'EXPIRED'
+        FROM expired e
+        WHERE p."id" = e."id"
+        RETURNING
+          p."id",
+          p."organisation_id" AS "organisationId",
+          p."object_key" AS "objectKey";
+        `.trim(),
+        batchSize,
+      );
+
+      for (const row of expired) {
+        await enqueueStorageDeletion(tx, row.organisationId, row.objectKey);
+      }
+      return expired.length;
+    });
+
+    totalExpired += expiredCount;
+    if (expiredCount < batchSize) break;
+  }
+
+  return totalExpired;
+}
+
+export async function purgeExpiredAttendanceSelfies(
+  now = new Date(),
+  prisma: PrismaClient = workerPrisma,
+  batchSize = 100,
+): Promise<number> {
   const orgs = await prisma.organisation.findMany({ where: { status: 'ACTIVE' } });
   let totalPurged = 0;
 
@@ -104,46 +171,96 @@ export async function purgeExpiredAttendanceSelfies(now = new Date()): Promise<n
     const retentionDays = config?.selfieRetentionDays ?? 45;
     const cutoff = new Date(now.getTime() - retentionDays * 86400000);
 
-    const expired = await prisma.attendanceRecord.findMany({
-      where: {
-        organisationId: org.id,
-        attendanceDate: { lt: cutoff },
-        OR: [{ checkInSelfieKey: { not: null } }, { checkOutSelfieKey: { not: null } }],
-      },
-      select: { id: true, checkInSelfieKey: true, checkOutSelfieKey: true },
-    });
+    while (true) {
+      const batchPurged = await prisma.$transaction(async (tx) => {
+        const claimed = await tx.$queryRawUnsafe<
+          Array<{ id: string; checkInSelfieKey: string | null; checkOutSelfieKey: string | null }>
+        >(
+          `
+          SELECT
+            "id",
+            "check_in_selfie_key" AS "checkInSelfieKey",
+            "check_out_selfie_key" AS "checkOutSelfieKey"
+          FROM "attendance_records"
+          WHERE "organisation_id" = $1::uuid
+            AND "attendance_date" < $2
+            AND ("check_in_selfie_key" IS NOT NULL OR "check_out_selfie_key" IS NOT NULL)
+          ORDER BY "attendance_date" ASC
+          LIMIT $3
+          FOR UPDATE SKIP LOCKED;
+          `.trim(),
+          org.id,
+          cutoff,
+          batchSize,
+        );
 
-    if (expired.length === 0) continue;
+        if (claimed.length === 0) return 0;
 
-    for (const rec of expired) {
-      for (const key of [rec.checkInSelfieKey, rec.checkOutSelfieKey]) {
-        if (!key) continue;
-        const filePath = path.join(SELFIE_ROOT, org.id, path.basename(key));
-        await fs.unlink(filePath).catch(() => {});
-      }
+        const claimedIds = claimed.map((r) => r.id);
+
+        for (const rec of claimed) {
+          for (const rawKey of [rec.checkInSelfieKey, rec.checkOutSelfieKey]) {
+            if (!rawKey) continue;
+            const safeName = path.basename(rawKey);
+            const fullKey = validateAppObjectKey(
+              `attendance-selfies/${org.id}/${safeName}`,
+              org.id,
+            );
+            await enqueueStorageDeletion(tx, org.id, fullKey);
+          }
+        }
+
+        // Preserve AttendanceRecord rows, timestamps, work hours & status; clear only selfie keys
+        await tx.attendanceRecord.updateMany({
+          where: { id: { in: claimedIds } },
+          data: { checkInSelfieKey: null, checkOutSelfieKey: null },
+        });
+
+        // Prune linked CONSUMED tracking rows only after deletion jobs are safely queued
+        await tx.pendingSelfieUpload.deleteMany({
+          where: {
+            organisationId: org.id,
+            attendanceRecordId: { in: claimedIds },
+            status: 'CONSUMED',
+          },
+        });
+
+        await tx.auditLog.create({
+          data: {
+            organisationId: org.id,
+            action: 'attendance.selfies_purged',
+            resourceType: 'AttendanceRecord',
+            metadataJson: {
+              purgedRecords: claimed.length,
+              retentionDays,
+              cutoffDate: cutoff.toISOString(),
+            },
+          },
+        });
+
+        return claimed.length;
+      });
+
+      totalPurged += batchPurged;
+      if (batchPurged < batchSize) break;
     }
 
-    await prisma.attendanceRecord.updateMany({
-      where: { id: { in: expired.map((e) => e.id) } },
-      data: { checkInSelfieKey: null, checkOutSelfieKey: null },
-    });
-
-    await prisma.auditLog.create({
-      data: {
-        organisationId: org.id,
-        action: 'attendance.selfies_purged',
-        resourceType: 'AttendanceRecord',
-        metadataJson: {
-          purgedRecords: expired.length,
-          retentionDays,
-          cutoffDate: cutoff.toISOString(),
-        },
-      },
-    });
-
-    totalPurged += expired.length;
-    console.log(
-      `[Worker] Purged ${expired.length} expired attendance selfie record(s) for ${org.name} (retention: ${retentionDays}d)`,
+    // Prune EXPIRED tracking rows past retention window that no longer have active outbox jobs
+    await prisma.$executeRawUnsafe(
+      `
+      DELETE FROM "pending_selfie_uploads" p
+      WHERE p."organisation_id" = $1::uuid
+        AND p."status" = 'EXPIRED'
+        AND p."expires_at" < $2
+        AND NOT EXISTS (
+          SELECT 1
+          FROM "storage_deletion_outbox" o
+          WHERE o."object_key" = p."object_key"
+            AND o."status" IN ('PENDING', 'PROCESSING')
+        );
+      `.trim(),
+      org.id,
+      cutoff,
     );
   }
 

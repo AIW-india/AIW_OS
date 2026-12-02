@@ -1,18 +1,24 @@
-import { Router, type Request, type Response } from 'express';
-import fs from 'node:fs/promises';
+import { Router, type Request, type Response, type NextFunction } from 'express';
 import path from 'node:path';
-import crypto from 'node:crypto';
+import {
+  buildAppObjectKey,
+  enqueueStorageDeletion,
+  StorageObjectNotFoundError,
+  StorageValidationError,
+  validateAppObjectKey,
+} from '@aiw/storage';
 import { prisma } from '../../database/prisma.js';
-import { requireAuth, requirePermission } from '../../common/middleware/auth.middleware.js';
+import {
+  requireAuth,
+  requireOrganisation,
+  requirePermission,
+} from '../../common/middleware/auth.middleware.js';
 import { validateRequest } from '../../common/middleware/validate.js';
 import { NotFoundError, BadRequestError, ForbiddenError } from '../../common/errors/app-error.js';
 import { recordAuditEvent } from '../../common/audit/audit.service.js';
+import { storageService } from '../../common/storage/storage.service.js';
 import { Prisma } from '@prisma/client';
-import {
-  CheckInSchema,
-  CheckOutSchema,
-  CorrectAttendanceSchema,
-} from './workforce.schemas.js';
+import { CheckInSchema, CheckOutSchema, CorrectAttendanceSchema } from './workforce.schemas.js';
 import {
   asyncHandler,
   calculateWorkHours,
@@ -21,14 +27,15 @@ import {
 
 export const attendanceRoutes = Router();
 
-const SELFIE_ROOT = path.resolve(process.cwd(), 'uploads', 'attendance-selfies');
 const MAX_SELFIE_BYTES = 5 * 1024 * 1024; // 5 MB
 
 attendanceRoutes.post(
   '/selfie',
   requireAuth,
+  requireOrganisation,
   asyncHandler(async (req: Request, res: Response) => {
     const organisationId = req.auth!.organisationId!;
+    const userId = req.auth!.userId;
     const { imageDataUrl } = req.body as { imageDataUrl?: string };
     if (!imageDataUrl || typeof imageDataUrl !== 'string') {
       throw new BadRequestError('imageDataUrl is required');
@@ -44,19 +51,59 @@ attendanceRoutes.post(
     }
 
     const ext = mime === 'image/png' ? 'png' : 'jpg';
-    const fileName = `${crypto.randomUUID()}.${ext}`;
-    const orgDir = path.join(SELFIE_ROOT, organisationId);
-    await fs.mkdir(orgDir, { recursive: true });
-    await fs.writeFile(path.join(orgDir, fileName), buffer);
+    const objectKey = buildAppObjectKey('attendance-selfies', organisationId, `selfie.${ext}`);
+    const fileName = path.basename(objectKey);
 
-    res.status(201).json({ data: { selfieKey: fileName }, meta: { requestId: req.id } });
+    const config = await getOrganisationAttendanceConfig(organisationId);
+    const ttlMinutes = config.pendingSelfieTtlMinutes ?? 60;
+    const expiresAt = new Date(Date.now() + ttlMinutes * 60_000);
+
+    await storageService.putObject({
+      key: objectKey,
+      body: buffer,
+      contentType: mime,
+      contentLength: buffer.length,
+    });
+
+    try {
+      await prisma.pendingSelfieUpload.create({
+        data: {
+          organisationId,
+          userId,
+          fileName,
+          objectKey,
+          status: 'PENDING',
+          expiresAt,
+        },
+      });
+    } catch (dbErr) {
+      try {
+        await storageService.deleteObject(objectKey);
+      } catch (cleanupErr) {
+        try {
+          await enqueueStorageDeletion(prisma, organisationId, objectKey);
+        } catch (outboxErr) {
+          console.error('[Attendance Selfie Cleanup Failure]', {
+            requestId: req.id,
+            organisationId,
+            objectKey,
+            cleanupErr: cleanupErr instanceof Error ? cleanupErr.message : String(cleanupErr),
+            outboxErr: outboxErr instanceof Error ? outboxErr.message : String(outboxErr),
+          });
+        }
+      }
+      throw dbErr;
+    }
+
+    res.status(201).json({ data: { selfieKey: fileName, expiresAt }, meta: { requestId: req.id } });
   }),
 );
 
 attendanceRoutes.get(
   '/:id/selfie/:type',
   requireAuth,
-  asyncHandler(async (req: Request, res: Response) => {
+  requireOrganisation,
+  asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
     const organisationId = req.auth!.organisationId!;
     const userId = req.auth!.userId;
     const { id, type } = req.params;
@@ -73,15 +120,47 @@ attendanceRoutes.get(
     if (!key) throw new NotFoundError('Selfie not found for this record');
 
     const safeName = path.basename(key);
-    const filePath = path.join(SELFIE_ROOT, organisationId, safeName);
+    let fullKey: string;
     try {
-      const data = await fs.readFile(filePath);
-      res.setHeader('Content-Type', safeName.endsWith('.png') ? 'image/png' : 'image/jpeg');
-      res.setHeader('Cache-Control', 'private, max-age=300');
-      res.status(200).send(data);
-    } catch {
-      throw new NotFoundError('Selfie image file not found');
+      fullKey = validateAppObjectKey(
+        `attendance-selfies/${organisationId}/${safeName}`,
+        organisationId,
+      );
+    } catch (err) {
+      if (err instanceof StorageValidationError) {
+        throw new NotFoundError('Selfie not found for this record');
+      }
+      throw err;
     }
+
+    let objectResult;
+    try {
+      objectResult = await storageService.getObjectStream(fullKey);
+    } catch (err) {
+      if (err instanceof StorageObjectNotFoundError) {
+        throw new NotFoundError('Selfie image file not found');
+      }
+      throw err;
+    }
+
+    res.setHeader(
+      'Content-Type',
+      objectResult.contentType || (safeName.endsWith('.png') ? 'image/png' : 'image/jpeg'),
+    );
+    if (objectResult.contentLength !== undefined) {
+      res.setHeader('Content-Length', String(objectResult.contentLength));
+    }
+    res.setHeader('Cache-Control', 'private, max-age=300');
+
+    objectResult.stream.on('error', (streamErr) => {
+      if (!res.headersSent) {
+        next(streamErr);
+      } else {
+        res.destroy(streamErr);
+      }
+    });
+
+    objectResult.stream.pipe(res);
   }),
 );
 
@@ -111,11 +190,15 @@ attendanceRoutes.post(
       where: { organisationId, userId, checkOutTime: null },
     });
     if (openPunch) {
-      throw new BadRequestError('You already have an active open check-in. Please check out first.');
+      throw new BadRequestError(
+        'You already have an active open check-in. Please check out first.',
+      );
     }
 
     const now = new Date();
-    const attendanceDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const attendanceDate = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+    );
 
     // Compute shiftSequence for multiple shifts on same day
     const sameDayCount = await prisma.attendanceRecord.count({
@@ -127,28 +210,57 @@ attendanceRoutes.post(
         ? 'VERIFIED'
         : 'NO_GPS';
 
-    const record = await prisma.attendanceRecord.create({
-      data: {
-        organisationId,
-        userId,
-        projectId,
-        attendanceDate,
-        shiftCode,
-        shiftSequence: sameDayCount + 1,
-        checkInTime: now,
-        checkInSelfieKey: selfieKey || null,
-        checkInLat: latitude !== null && latitude !== undefined ? new Prisma.Decimal(latitude) : null,
-        checkInLng: longitude !== null && longitude !== undefined ? new Prisma.Decimal(longitude) : null,
-        checkInAccuracyMeters:
-          accuracyMeters !== null && accuracyMeters !== undefined
-            ? new Prisma.Decimal(accuracyMeters)
-            : null,
-        geofenceStatus,
-        status: 'PRESENT',
-      },
-      include: {
-        project: { select: { id: true, name: true, projectNumber: true } },
-      },
+    const normalizedSelfieKey =
+      typeof selfieKey === 'string' && selfieKey.trim().length > 0 ? selfieKey.trim() : null;
+
+    const record = await prisma.$transaction(async (tx) => {
+      const created = await tx.attendanceRecord.create({
+        data: {
+          organisationId,
+          userId,
+          projectId,
+          attendanceDate,
+          shiftCode,
+          shiftSequence: sameDayCount + 1,
+          checkInTime: now,
+          checkInSelfieKey: normalizedSelfieKey,
+          checkInLat:
+            latitude !== null && latitude !== undefined ? new Prisma.Decimal(latitude) : null,
+          checkInLng:
+            longitude !== null && longitude !== undefined ? new Prisma.Decimal(longitude) : null,
+          checkInAccuracyMeters:
+            accuracyMeters !== null && accuracyMeters !== undefined
+              ? new Prisma.Decimal(accuracyMeters)
+              : null,
+          geofenceStatus,
+          status: 'PRESENT',
+        },
+        include: {
+          project: { select: { id: true, name: true, projectNumber: true } },
+        },
+      });
+
+      if (normalizedSelfieKey) {
+        const claimed = await tx.pendingSelfieUpload.updateMany({
+          where: {
+            fileName: normalizedSelfieKey,
+            organisationId,
+            userId,
+            status: 'PENDING',
+            expiresAt: { gt: now },
+          },
+          data: {
+            status: 'CONSUMED',
+            consumedAt: now,
+            attendanceRecordId: created.id,
+          },
+        });
+        if (claimed.count === 0) {
+          throw new BadRequestError('Selfie key is invalid, expired, or unavailable.');
+        }
+      }
+
+      return created;
     });
 
     await recordAuditEvent({
@@ -188,16 +300,45 @@ attendanceRoutes.post(
     const status =
       Number(workHours) < Number(config.halfDayThresholdHours) ? 'HALF_DAY' : 'PRESENT';
 
-    const updated = await prisma.attendanceRecord.update({
-      where: { id: openPunch.id },
-      data: {
-        checkOutTime: now,
-        checkOutSelfieKey: selfieKey || null,
-        checkOutLat: latitude !== null && latitude !== undefined ? new Prisma.Decimal(latitude) : null,
-        checkOutLng: longitude !== null && longitude !== undefined ? new Prisma.Decimal(longitude) : null,
-        workHours,
-        status,
-      },
+    const normalizedSelfieKey =
+      typeof selfieKey === 'string' && selfieKey.trim().length > 0 ? selfieKey.trim() : null;
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const saved = await tx.attendanceRecord.update({
+        where: { id: openPunch.id },
+        data: {
+          checkOutTime: now,
+          checkOutSelfieKey: normalizedSelfieKey,
+          checkOutLat:
+            latitude !== null && latitude !== undefined ? new Prisma.Decimal(latitude) : null,
+          checkOutLng:
+            longitude !== null && longitude !== undefined ? new Prisma.Decimal(longitude) : null,
+          workHours,
+          status,
+        },
+      });
+
+      if (normalizedSelfieKey) {
+        const claimed = await tx.pendingSelfieUpload.updateMany({
+          where: {
+            fileName: normalizedSelfieKey,
+            organisationId,
+            userId,
+            status: 'PENDING',
+            expiresAt: { gt: now },
+          },
+          data: {
+            status: 'CONSUMED',
+            consumedAt: now,
+            attendanceRecordId: saved.id,
+          },
+        });
+        if (claimed.count === 0) {
+          throw new BadRequestError('Selfie key is invalid, expired, or unavailable.');
+        }
+      }
+
+      return saved;
     });
 
     await recordAuditEvent({
