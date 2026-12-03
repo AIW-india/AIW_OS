@@ -1,6 +1,6 @@
-import path from 'path';
-import fs from 'fs';
-import crypto from 'crypto';
+import path from 'node:path';
+import { buildAppObjectKey, validateAppObjectKey, type GetObjectStreamResult } from '@aiw/storage';
+import { storageService } from '../../common/storage/storage.service.js';
 
 export interface StorageFile {
   originalName: string;
@@ -15,64 +15,53 @@ export interface StoredFileResult {
   fileSize: number;
   mimeType: string;
   storedFileName: string;
+  objectKey: string;
 }
 
 export interface StorageAdapter {
-  saveFile(
-    organisationId: string,
-    file: StorageFile,
-  ): Promise<StoredFileResult>;
-  getFilePath(organisationId: string, storedFileName: string): string | null;
+  saveFile(organisationId: string, file: StorageFile): Promise<StoredFileResult>;
+  getObjectStream(organisationId: string, storedFileName: string): Promise<GetObjectStreamResult>;
 }
 
 /**
- * Local Disk Storage Adapter for development and staging environments.
- * Stores files securely under a private uploads folder and generates safe access endpoints.
+ * Unified Design Storage Adapter delegating to @aiw/storage (Local or Supabase S3)
+ * while preserving legacy /api/v1/designs/files/download/<orgId>/<storedFileName> URLs.
  */
-export class LocalStorageAdapter implements StorageAdapter {
-  private baseDir: string;
-
-  constructor() {
-    this.baseDir = path.resolve(process.cwd(), 'uploads', 'designs');
-    if (!fs.existsSync(this.baseDir)) {
-      fs.mkdirSync(this.baseDir, { recursive: true });
-    }
-  }
-
+export class UnifiedDesignStorageAdapter implements StorageAdapter {
   async saveFile(organisationId: string, file: StorageFile): Promise<StoredFileResult> {
-    const orgFolder = path.join(this.baseDir, organisationId);
-    if (!fs.existsSync(orgFolder)) {
-      fs.mkdirSync(orgFolder, { recursive: true });
-    }
+    const objectKey = buildAppObjectKey('designs', organisationId, file.originalName);
+    const storedFileName = path.basename(objectKey);
 
-    const ext = path.extname(file.originalName) || '.dat';
-    const randomName = `${crypto.randomBytes(16).toString('hex')}${ext}`;
-    const filePath = path.join(orgFolder, randomName);
+    await storageService.putObject({
+      key: objectKey,
+      body: file.buffer ?? Buffer.alloc(0),
+      contentType: file.mimeType || 'application/octet-stream',
+      contentLength: file.size,
+    });
 
-    if (file.buffer) {
-      await fs.promises.writeFile(filePath, file.buffer);
-    }
-
-    const fileUrl = `/api/v1/designs/files/download/${organisationId}/${randomName}`;
+    const fileUrl = `/api/v1/designs/files/download/${organisationId}/${storedFileName}`;
 
     return {
       fileUrl,
       fileName: file.originalName,
       fileSize: file.size,
       mimeType: file.mimeType,
-      storedFileName: randomName,
+      storedFileName,
+      objectKey,
     };
   }
 
-  getFilePath(organisationId: string, storedFileName: string): string | null {
-    // Sanitize to prevent path traversal
+  async getObjectStream(
+    organisationId: string,
+    storedFileName: string,
+  ): Promise<GetObjectStreamResult> {
     const safeFileName = path.basename(storedFileName);
-    const filePath = path.join(this.baseDir, organisationId, safeFileName);
-    if (fs.existsSync(filePath)) {
-      return filePath;
-    }
-    return null;
+    const objectKey = validateAppObjectKey(
+      `designs/${organisationId}/${safeFileName}`,
+      organisationId,
+    );
+    return storageService.getObjectStream(objectKey);
   }
 }
 
-export const defaultStorageAdapter = new LocalStorageAdapter();
+export const defaultStorageAdapter = new UnifiedDesignStorageAdapter();

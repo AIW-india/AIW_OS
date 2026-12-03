@@ -2,6 +2,7 @@
   "files": [],
   "references": [
     { "path": "./packages/shared-types" },
+    { "path": "./packages/storage" },
     { "path": "./packages/validation" },
     { "path": "./packages/api-client" },
     { "path": "./apps/api" },

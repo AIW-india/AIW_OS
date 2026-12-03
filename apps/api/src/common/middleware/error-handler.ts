@@ -45,6 +45,23 @@ export function errorHandlerMiddleware(
     return;
   }
 
+  const bodyParserError = err as Error & { status?: number; statusCode?: number; type?: string };
+  if (
+    bodyParserError.type === 'entity.too.large' ||
+    bodyParserError.statusCode === 413 ||
+    bodyParserError.status === 413
+  ) {
+    const response: ApiErrorResponse = {
+      error: {
+        code: 'PAYLOAD_TOO_LARGE',
+        message: 'Request payload exceeds allowed size limit',
+        requestId,
+      },
+    };
+    res.status(413).json(response);
+    return;
+  }
+
   // Unexpected internal error
   console.error('[Unhandled Error]', { requestId, error: err });
 

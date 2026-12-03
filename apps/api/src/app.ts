@@ -65,6 +65,9 @@ export function createApp(): Express {
   app.use(authBasePath, authCustomRoutes);
   app.all(`${authBasePath}/*`, toNodeHandler(auth));
 
+  // Route-scoped 7MB parser for base64 selfie uploads (~5MB binary after base64 expansion)
+  app.use(`/api/${env.API_VERSION}/attendance/selfie`, express.json({ limit: '7mb' }));
+
   // Body parsing for all other routes
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: true, limit: '1mb' }));
